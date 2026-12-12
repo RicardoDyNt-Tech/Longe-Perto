@@ -121,10 +121,59 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 2.2 — Baralho com virada 3D sincronizada
+  // ---------------------------------------------------------------------------
+  let ultimoChave3d = null;
+  let broadcastCartaRegistrado = false;
+
+  function garantirVersoCarta(cardEl) {
+    if (!cardEl || cardEl.querySelector(".carta-verso-3d")) return;
+    const verso = document.createElement("div");
+    verso.className = "carta-verso-3d";
+    verso.setAttribute("aria-hidden", "true");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icone icone-32");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "icones.svg#marca");
+    svg.appendChild(use);
+    verso.appendChild(svg);
+    cardEl.appendChild(verso);
+  }
+
+  function animarViradaCarta3D(cardEl, chave, emitirBroadcast) {
+    if (!cardEl) return;
+    garantirVersoCarta(cardEl);
+    if (!broadcastCartaRegistrado && window.LPCoreBroadcast) {
+      broadcastCartaRegistrado = true;
+      window.LPCoreBroadcast.ouvir("carta-virar", dados => {
+        const elCard = document.getElementById("card");
+        if (!elCard || elCard.hidden) return;
+        animarViradaCarta3D(elCard, dados && dados.chave ? dados.chave : String(Date.now()), false);
+      });
+    }
+    if (chave && chave === ultimoChave3d) return;
+    ultimoChave3d = chave || String(Date.now());
+
+    som("papel");
+    vibrar("toque");
+
+    if (emitirBroadcast && window.LPCoreBroadcast) {
+      window.LPCoreBroadcast.enviar("carta-virar", { chave: ultimoChave3d }, { throttleMs: 0 });
+    }
+
+    if (prefereMenosMovimento()) return;
+    cardEl.classList.remove("virando-3d");
+    void cardEl.getBoundingClientRect();
+    cardEl.classList.add("virando-3d");
+    setTimeout(() => cardEl.classList.remove("virando-3d"), 620);
+  }
+
   window.LPPresencaVD = {
     ativarRoletaFisica,
     notificarPinoRoleta,
     anunciarGiroBroadcast,
+    animarViradaCarta3D,
     prefereMenosMovimento
   };
 })();

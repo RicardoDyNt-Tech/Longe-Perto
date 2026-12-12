@@ -7164,6 +7164,7 @@
     if (inicial) return;
     const card = $("card");
     card.classList.remove("chegando"); void card.getBoundingClientRect(); card.classList.add("chegando");   // a carta chega virando
+    if (window.LPPresencaVD) window.LPPresencaVD.animarViradaCarta3D(card, c.chave, true);
     const suave = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     try { card.scrollIntoView({ block: "start", behavior: suave ? "smooth" : "auto" }); } catch (err) { }
     if (c.evento) { somEvento(); vibrar([100, 50, 100]); }

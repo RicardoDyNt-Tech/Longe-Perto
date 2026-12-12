@@ -1923,4 +1923,10 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .perfil-sens-item .tema-btn{width:auto; flex-shrink:0; min-height:34px; padding:6px 12px}
 .wheel-arrastavel{cursor:grab; touch-action:none}
 .wheel-arrastavel.arrastando{cursor:grabbing}
+.card{position:relative; transform-style:preserve-3d}
+.card.virando-3d{animation:cartaVirar3D .58s cubic-bezier(.22, .68, .3, 1)}
+.carta-verso-3d{position:absolute; inset:0; border-radius:inherit; background:var(--s2); border:1px solid var(--acc); color:var(--acc); display:flex; align-items:center; justify-content:center; backface-visibility:hidden; transform:rotateY(180deg); pointer-events:none; opacity:0}
+.card.virando-3d .carta-verso-3d{opacity:1}
+@keyframes cartaVirar3D{0%{transform:perspective(900px) rotateY(180deg) scale(.96)}60%{transform:perspective(900px) rotateY(-6deg) scale(1.01)}100%{transform:perspective(900px) rotateY(0deg) scale(1)}}
+@media (prefers-reduced-motion:reduce){.card.virando-3d{animation:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}
