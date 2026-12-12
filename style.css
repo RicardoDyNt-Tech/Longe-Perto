@@ -1744,6 +1744,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-tpl-jornal-manchete{margin:0; font-family:var(--f-serif); font-size:var(--t-h1); font-weight:500; line-height:1.2; color:var(--ink)}
 .inv-doc-bilhete{background:var(--s2); border:1px dashed var(--line)}
 .inv-btn-grifar[aria-pressed="true"]{background:var(--acc-soft); border-color:var(--acc); color:var(--ink)}
+.inv-leitor-acoes button{display:inline-flex; align-items:center; justify-content:center; gap:var(--esp-2)}
 .inv-grifo-dica{margin:0; padding:8px 10px; border-radius:var(--r-b); border:1px solid var(--acc); background:var(--acc-soft); font-size:var(--t-rotulo); color:var(--ink)}
 .inv-modo-grifo .inv-grifo-alvo{cursor:pointer; border-radius:var(--r-p); padding:4px 6px; transition:background .15s ease}
 .inv-grifo-alvo.inv-grifado{background:var(--acc-soft); border-left:2px solid var(--acc); padding:6px 8px; border-radius:var(--r-p)}
@@ -1770,7 +1771,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-quadro-fio-hit{stroke:transparent; stroke-width:14; pointer-events:stroke; cursor:pointer}
 .inv-quadro-pino{fill:var(--desafio)}
 .inv-quadro-grid{position:relative; z-index:1; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--esp-2)}
-.inv-q-card{display:flex; flex-direction:column; gap:6px; padding:10px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s1); min-width:0}
+.inv-q-card{display:flex; flex-direction:column; gap:6px; padding:14px 10px 10px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s1); min-width:0}
 .inv-q-card.inv-q-ligavel{cursor:pointer}
 .inv-q-card.inv-q-origem{border:2px solid var(--desafio); background:var(--acc-soft)}
 .inv-q-card.st-suspeito{border-color:var(--desafio)}

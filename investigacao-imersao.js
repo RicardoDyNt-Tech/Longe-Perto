@@ -487,9 +487,9 @@
       const rA = elA.getBoundingClientRect();
       const rB = elB.getBoundingClientRect();
       const x1 = rA.left - rectPainel.left + rA.width / 2;
-      const y1 = rA.top - rectPainel.top + rA.height / 2;
+      const y1 = rA.top - rectPainel.top + 5;
       const x2 = rB.left - rectPainel.left + rB.width / 2;
-      const y2 = rB.top - rectPainel.top + rB.height / 2;
+      const y2 = rB.top - rectPainel.top + 5;
 
       const linha = document.createElementNS(ns, "line");
       linha.setAttribute("x1", String(Math.round(x1)));
@@ -566,7 +566,7 @@
     const inpPostit = document.createElement("input");
     inpPostit.type = "text";
     inpPostit.maxLength = 120;
-    inpPostit.placeholder = "Adicionar post-it rápido no Quadro...";
+    inpPostit.placeholder = "Novo post-it rápido...";
     inpPostit.setAttribute("aria-label", "Texto do post-it");
     const btnAddPostit = el("button", "secondary inv-q-postit-btn");
     btnAddPostit.type = "submit";
@@ -969,7 +969,7 @@
     const inp = document.createElement("input");
     inp.type = "text";
     inp.maxLength = 320;
-    inp.placeholder = "Escreva uma hipótese para o Delegado avaliar...";
+    inp.placeholder = "Escreva sua hipótese...";
     inp.setAttribute("aria-label", "Hipótese para o Delegado");
     inp.disabled = !permitidoIa || carregandoDelegado || restantesDelegadoHoje === 0;
     const btnEnv = el("button", "primary inv-del-env", "Enviar");
@@ -1013,16 +1013,16 @@
     const tipo = String(doc.tipo || "").toLowerCase();
     const titulo = String(doc.titulo || "").toLowerCase();
     if (Array.isArray(doc.mensagens) && doc.mensagens.length) return true;
-    if (["mensagem", "mensagens", "chat", "whatsapp", "email", "celular", "chamada", "chamadas", "ligacao", "registro"].includes(tipo)) {
+    if (["mensagem", "mensagens", "chat", "whatsapp", "email", "celular", "chamada", "chamadas", "ligacao"].includes(tipo)) {
       return true;
     }
-    return /mensagem|mensagens|celular|telefone|whatsapp|chat|e-?mail|liga[cç][aã]o|chamada|notas digitais|registro telef/i.test(titulo);
+    return /mensagem|mensagens|celular|smartphone|whatsapp|chat|e-?mail|liga[cç][aã]o|chamada|notas digitais|registro telef/i.test(titulo);
   }
 
   function ehTravaCelular(trava) {
     if (!trava || trava.formato !== "codigo") return false;
     const txt = `${trava.titulo || ""} ${trava.descricao || ""}`.toLowerCase();
-    return /celular|telefone|pin|smartphone|aparelho|tela|senha/i.test(txt);
+    return /celular|smartphone|aparelho|\bpin\b/i.test(txt);
   }
 
   function garantirDialogCelular() {
