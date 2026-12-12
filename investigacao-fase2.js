@@ -1,0 +1,1084 @@
+// Investigação Fase 2 — Longe & Perto
+// Módulo dedicado: Quadro de Detetive Vivo (Verlet HiDPI + Broadcast),
+// Linha do Tempo com detector de conflito, Modo Perícia UV/Lupa,
+// Interrogatório ao Vivo IA, Teoria às Cegas, Dossiê e Áudio Tátil Web Audio.
+(function () {
+  let cfg = {};
+  let canalFase2 = null;
+  let salaAtiva = null;
+  let casoAtivo = null;
+  let estadoExtra = {
+    linha_tempo: [],
+    interrogatorio: { perguntas_usadas: 0, limite: 5, historico: [] },
+    dossie: {},
+    iniciado_em: null
+  };
+
+  // Estado do Quadro de Detetive Vivo
+  let quadroAtivo = null;
+  let rafId = null;
+  let focoId = null;
+  let modoLigarVivo = false;
+  let origemToqueId = null;
+  let destinoEtiqueta = null;
+  let fioEditando = null;
+  let ultimoBroadcast = 0;
+
+  const STATUS_SUSPEITO = [
+    { id: "neutro", label: "Em análise" },
+    { id: "suspeito", label: "Suspeito" },
+    { id: "alibi", label: "Álibi confirmado" },
+    { id: "descartado", label: "Descartado" }
+  ];
+
+  function el(tag, cls, txt) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt !== undefined && txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  function icone(nome, tam = 16, cls = "") {
+    if (typeof cfg.icone === "function") return cfg.icone(nome, tam, cls);
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("class", `icone icone-${tam}` + (cls ? " " + cls : ""));
+    s.setAttribute("aria-hidden", "true");
+    const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    u.setAttribute("href", `icones.svg#${nome}`);
+    s.appendChild(u);
+    return s;
+  }
+
+  function getSb() { return typeof cfg.getSb === "function" ? cfg.getSb() : null; }
+  function getEu() { return typeof cfg.getEu === "function" ? cfg.getEu() : 0; }
+  function getNomeDe(idx) { return typeof cfg.getNomeDe === "function" ? cfg.getNomeDe(idx) : (idx === 0 ? "J1" : "J2"); }
+  function avisar(msg) { if (typeof cfg.aviso === "function") cfg.aviso(msg); }
+  function vibrar(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) { } }
+
+  function getImersao() {
+    return window.InvImersao && typeof window.InvImersao.getEstado === "function"
+      ? window.InvImersao.getEstado()
+      : { grifos: {}, quadro: { cartoes: [], fios: [], status_suspeitos: {}, posicoes: {} }, delegado_historico: [] };
+  }
+
+  async function salvarQuadro(novoQuadro) {
+    if (window.InvImersao && typeof window.InvImersao.salvarImersao === "function") {
+      return window.InvImersao.salvarImersao({ quadro: novoQuadro });
+    }
+    return false;
+  }
+
+  function normalizarExtra(row) {
+    const lt = Array.isArray(row && row.linha_tempo) ? row.linha_tempo : [];
+    const irRaw = row && row.interrogatorio && typeof row.interrogatorio === "object" ? row.interrogatorio : {};
+    const interrogatorio = {
+      perguntas_usadas: Number(irRaw.perguntas_usadas || 0) || 0,
+      limite: Number(irRaw.limite || 5) || 5,
+      historico: Array.isArray(irRaw.historico) ? irRaw.historico : []
+    };
+    const dossie = row && row.dossie && typeof row.dossie === "object" ? row.dossie : {};
+    const iniciado_em = (row && row.iniciado_em) || null;
+    return { linha_tempo: lt, interrogatorio, dossie, iniciado_em };
+  }
+
+  async function salvarExtra(patch) {
+    const sb = getSb();
+    if (!sb || !salaAtiva || !casoAtivo) return false;
+    estadoExtra = { ...estadoExtra, ...(patch || {}) };
+    try {
+      const im = getImersao();
+      const { error } = await sb
+        .from("investigacao_imersao")
+        .upsert(
+          {
+            sala_codigo: salaAtiva,
+            caso_id: casoAtivo,
+            grifos: im.grifos || {},
+            quadro: im.quadro || { cartoes: [], fios: [], status_suspeitos: {} },
+            delegado_historico: im.delegado_historico || [],
+            linha_tempo: estadoExtra.linha_tempo,
+            interrogatorio: estadoExtra.interrogatorio,
+            dossie: estadoExtra.dossie,
+            atualizado_em: new Date().toISOString()
+          },
+          { onConflict: "sala_codigo,caso_id" }
+        );
+      return !error;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function pararAnimacaoQuadro() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  async function desconectar() {
+    pararAnimacaoQuadro();
+    quadroAtivo = null;
+    focoId = null;
+    modoLigarVivo = false;
+    origemToqueId = null;
+    destinoEtiqueta = null;
+    fioEditando = null;
+    const sb = getSb();
+    if (canalFase2 && sb) {
+      try { await sb.removeChannel(canalFase2); } catch (_) { }
+    }
+    canalFase2 = null;
+    salaAtiva = null;
+    casoAtivo = null;
+    estadoExtra = normalizarExtra(null);
+  }
+
+  async function conectarCaso(salaCodigo, casoId) {
+    const sb = getSb();
+    if (!sb || !salaCodigo || !casoId) return;
+    if (salaAtiva === salaCodigo && casoAtivo === casoId && canalFase2) return;
+
+    await desconectar();
+    salaAtiva = salaCodigo;
+    casoAtivo = casoId;
+
+    try {
+      const { data } = await sb
+        .from("investigacao_imersao")
+        .select("linha_tempo, interrogatorio, dossie, iniciado_em")
+        .eq("sala_codigo", salaCodigo)
+        .eq("caso_id", casoId)
+        .maybeSingle();
+      if (data) estadoExtra = normalizarExtra(data);
+    } catch (_) { }
+
+    try {
+      canalFase2 = sb
+        .channel(`inv-fase2-${salaCodigo}-${casoId}`, {
+          config: { broadcast: { self: false } }
+        })
+        .on("broadcast", { event: "card-move" }, ({ payload }) => {
+          if (!payload || !quadroAtivo || payload.autor === getEu()) return;
+          aplicarPosicaoRemota(payload.id, payload.x, payload.y);
+        })
+        .on("broadcast", { event: "wire-drag" }, ({ payload }) => {
+          if (!payload || !quadroAtivo || payload.autor === getEu()) return;
+          quadroAtivo.fioRemoto = { de: payload.de, x: payload.x, y: payload.y };
+          acordarFisica();
+        })
+        .on("broadcast", { event: "wire-end" }, ({ payload }) => {
+          if (!payload || !quadroAtivo || payload.autor === getEu()) return;
+          quadroAtivo.fioRemoto = null;
+          acordarFisica();
+        })
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "investigacao_imersao",
+            filter: `sala_codigo=eq.${salaCodigo}`
+          },
+          payload => {
+            const row = payload && (payload.new || payload.old);
+            if (!row || row.caso_id !== casoAtivo) return;
+            estadoExtra = payload.eventType === "DELETE" ? normalizarExtra(null) : normalizarExtra(row);
+            if (typeof cfg.aoAtualizarFase2 === "function") cfg.aoAtualizarFase2();
+          }
+        )
+        .subscribe();
+    } catch (_) { }
+  }
+
+  function enviarBroadcast(evento, payload) {
+    if (!canalFase2) return;
+    const agora = performance.now();
+    if (evento !== "wire-end" && agora - ultimoBroadcast < 33) return;
+    ultimoBroadcast = agora;
+    try {
+      canalFase2.send({ type: "broadcast", event: evento, payload: { ...payload, autor: getEu() } });
+    } catch (_) { }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fase 2 — Motor de Física de Corda (Verlet em Canvas HiDPI) + Mural Livre
+  // ---------------------------------------------------------------------------
+  const CARD_W = 148;
+  const CARD_H_EST = 104;
+  const VERLET_NOS = 12;
+
+  function prefereMenosMovimento() {
+    try { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+    catch (_) { return false; }
+  }
+
+  function criarCorda(x1, y1, x2, y2) {
+    const nos = [];
+    for (let i = 0; i < VERLET_NOS; i++) {
+      const t = i / (VERLET_NOS - 1);
+      const x = x1 + (x2 - x1) * t;
+      const y = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * 18;
+      nos.push({ x, y, ox: x, oy: y });
+    }
+    return nos;
+  }
+
+  function passoVerlet(nos, x1, y1, x2, y2, reduzido) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const compTotal = Math.max(dist * 1.07, dist + 14);
+    const segLen = compTotal / (VERLET_NOS - 1);
+
+    if (reduzido) {
+      const flecha = Math.min(34, Math.max(12, dist * 0.12));
+      for (let i = 0; i < VERLET_NOS; i++) {
+        const t = i / (VERLET_NOS - 1);
+        nos[i].x = x1 + (x2 - x1) * t;
+        nos[i].y = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * flecha;
+        nos[i].ox = nos[i].x;
+        nos[i].oy = nos[i].y;
+      }
+      return 0;
+    }
+
+    let maxVel = 0;
+    const grav = 0.44;
+    const amort = 0.94;
+
+    for (let i = 1; i < VERLET_NOS - 1; i++) {
+      const n = nos[i];
+      const vx = (n.x - n.ox) * amort;
+      const vy = (n.y - n.oy) * amort;
+      n.ox = n.x;
+      n.oy = n.y;
+      n.x += vx;
+      n.y += vy + grav;
+      const v = Math.hypot(vx, vy);
+      if (v > maxVel) maxVel = v;
+    }
+
+    nos[0].x = x1; nos[0].y = y1;
+    nos[VERLET_NOS - 1].x = x2; nos[VERLET_NOS - 1].y = y2;
+
+    for (let iter = 0; iter < 6; iter++) {
+      nos[0].x = x1; nos[0].y = y1;
+      nos[VERLET_NOS - 1].x = x2; nos[VERLET_NOS - 1].y = y2;
+      for (let i = 0; i < VERLET_NOS - 1; i++) {
+        const a = nos[i];
+        const b = nos[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        const diff = (segLen - d) / d;
+        const ox = dx * diff * 0.5;
+        const oy = dy * diff * 0.5;
+        if (i !== 0) { a.x -= ox; a.y -= oy; }
+        if (i + 1 !== VERLET_NOS - 1) { b.x += ox; b.y += oy; }
+      }
+    }
+
+    return maxVel;
+  }
+
+  function calcularLayoutAuto(suspeitos, cartoes) {
+    const pos = {};
+    const colGap = 166;
+    const rowGap = 132;
+    const padX = 18;
+    const padY = 22;
+
+    const provas = cartoes.filter(c => c.tipo !== "postit");
+    const postits = cartoes.filter(c => c.tipo === "postit");
+
+    let yAtual = padY;
+    suspeitos.forEach((s, i) => {
+      const col = i % 3;
+      const lin = Math.floor(i / 3);
+      pos[`susp-${s.id}`] = { x: padX + col * colGap, y: yAtual + lin * rowGap };
+    });
+    if (suspeitos.length) {
+      yAtual += Math.ceil(suspeitos.length / 3) * rowGap + 24;
+    }
+
+    provas.forEach((c, i) => {
+      const col = i % 3;
+      const lin = Math.floor(i / 3);
+      pos[c.id] = { x: padX + col * colGap, y: yAtual + lin * rowGap };
+    });
+    if (provas.length) {
+      yAtual += Math.ceil(provas.length / 3) * rowGap + 24;
+    }
+
+    postits.forEach((c, i) => {
+      const col = i % 3;
+      const lin = Math.floor(i / 3);
+      pos[c.id] = { x: padX + col * colGap, y: yAtual + lin * rowGap };
+    });
+
+    return pos;
+  }
+
+  function centroTachinha(posMap, cardId) {
+    const p = posMap[cardId];
+    if (!p) return null;
+    return { x: p.x + CARD_W / 2, y: p.y + 4 };
+  }
+
+  function aplicarPosicaoRemota(cardId, x, y) {
+    if (!quadroAtivo) return;
+    quadroAtivo.posicoes[cardId] = { x, y };
+    const cardEl = quadroAtivo.palco.querySelector(`[data-q-id="${CSS.escape(cardId)}"]`);
+    if (cardEl) {
+      cardEl.style.left = `${x}px`;
+      cardEl.style.top = `${y}px`;
+    }
+    acordarFisica();
+  }
+
+  function acordarFisica() {
+    if (!quadroAtivo) return;
+    quadroAtivo.quadrosAtivos = 45;
+    if (!rafId) {
+      rafId = requestAnimationFrame(loopFisica);
+    }
+  }
+
+  function desenharCurva(ctx, nos, cor, alpha, sombra) {
+    if (!nos || nos.length < 2) return;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (sombra) {
+      ctx.globalAlpha = alpha * 0.22;
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(nos[0].x, nos[0].y + 4);
+      for (let i = 1; i < nos.length - 1; i++) {
+        const mx = (nos[i].x + nos[i + 1].x) / 2;
+        const my = (nos[i].y + nos[i + 1].y) / 2 + 4;
+        ctx.quadraticCurveTo(nos[i].x, nos[i].y + 4, mx, my);
+      }
+      ctx.lineTo(nos[nos.length - 1].x, nos[nos.length - 1].y + 4);
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = cor;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(nos[0].x, nos[0].y);
+    for (let i = 1; i < nos.length - 1; i++) {
+      const mx = (nos[i].x + nos[i + 1].x) / 2;
+      const my = (nos[i].y + nos[i + 1].y) / 2;
+      ctx.quadraticCurveTo(nos[i].x, nos[i].y, mx, my);
+    }
+    ctx.lineTo(nos[nos.length - 1].x, nos[nos.length - 1].y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function loopFisica() {
+    rafId = null;
+    if (!quadroAtivo || !document.body.contains(quadroAtivo.canvas)) return;
+
+    const q = quadroAtivo;
+    const canvas = q.canvas;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = q.larguraMundo;
+    const h = q.alturaMundo;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const estilo = getComputedStyle(document.documentElement);
+    const corFio = (estilo.getPropertyValue("--desafio") || estilo.getPropertyValue("--acc") || "#b54b3c").trim();
+    const corPonto = (estilo.getPropertyValue("--line") || "#555555").trim();
+    const reduzido = prefereMenosMovimento();
+
+    // Grade pontilhada sutil no fundo do Canvas
+    ctx.save();
+    ctx.fillStyle = corPonto;
+    ctx.globalAlpha = 0.55;
+    for (let gx = 16; gx < w; gx += 24) {
+      for (let gy = 16; gy < h; gy += 24) {
+        ctx.fillRect(gx, gy, 1.5, 1.5);
+      }
+    }
+    ctx.restore();
+
+    let maxVel = 0;
+
+    (q.fios || []).forEach(fio => {
+      const pA = centroTachinha(q.posicoes, fio.de);
+      const pB = centroTachinha(q.posicoes, fio.para);
+      if (!pA || !pB) return;
+
+      if (!q.cordas.has(fio.id)) {
+        q.cordas.set(fio.id, criarCorda(pA.x, pA.y, pB.x, pB.y));
+      }
+      const nos = q.cordas.get(fio.id);
+      const v = passoVerlet(nos, pA.x, pA.y, pB.x, pB.y, reduzido);
+      if (v > maxVel) maxVel = v;
+
+      const conectadoFoco = !focoId || fio.de === focoId || fio.para === focoId;
+      desenharCurva(ctx, nos, corFio, conectadoFoco ? 0.92 : 0.16, true);
+
+      const tagEl = q.etiquetasEls.get(fio.id);
+      if (tagEl) {
+        const meio = nos[Math.floor(VERLET_NOS / 2)];
+        tagEl.style.left = `${Math.round(meio.x)}px`;
+        tagEl.style.top = `${Math.round(meio.y)}px`;
+        tagEl.classList.toggle("inv-vivo-dim", !conectadoFoco);
+      }
+    });
+
+    // Fio sendo puxado pelo usuário local
+    if (q.fioArrastando) {
+      const pA = centroTachinha(q.posicoes, q.fioArrastando.de);
+      if (pA) {
+        if (!q.cordaAtiva) q.cordaAtiva = criarCorda(pA.x, pA.y, q.fioArrastando.x, q.fioArrastando.y);
+        passoVerlet(q.cordaAtiva, pA.x, pA.y, q.fioArrastando.x, q.fioArrastando.y, reduzido);
+        desenharCurva(ctx, q.cordaAtiva, corFio, 0.95, true);
+        maxVel = 1;
+      }
+    } else {
+      q.cordaAtiva = null;
+    }
+
+    // Fio sendo puxado pelo parceiro (Broadcast)
+    if (q.fioRemoto) {
+      const pA = centroTachinha(q.posicoes, q.fioRemoto.de);
+      if (pA) {
+        if (!q.cordaRemota) q.cordaRemota = criarCorda(pA.x, pA.y, q.fioRemoto.x, q.fioRemoto.y);
+        passoVerlet(q.cordaRemota, pA.x, pA.y, q.fioRemoto.x, q.fioRemoto.y, reduzido);
+        desenharCurva(ctx, q.cordaRemota, corFio, 0.7, true);
+        maxVel = 1;
+      }
+    } else {
+      q.cordaRemota = null;
+    }
+
+    q.quadrosAtivos = Math.max(0, (q.quadrosAtivos || 0) - 1);
+    if (!reduzido && (maxVel > 0.08 || q.quadrosAtivos > 0 || q.fioArrastando || q.fioRemoto)) {
+      rafId = requestAnimationFrame(loopFisica);
+    }
+  }
+
+  function criarAvatarResiliente(s) {
+    const wrap = el("div", "inv-q-avatar");
+    const inicial = ((s && s.nome ? String(s.nome).trim()[0] : "?") || "?").toUpperCase();
+    if (!s || !s.retrato) {
+      wrap.appendChild(el("span", "inv-q-avatar-ini", inicial));
+      return wrap;
+    }
+    const base = String(s.retrato).replace(/\.(jpg|jpeg|png|svg|webp)$/i, "");
+    const exts = [".jpg", ".png", ".svg"];
+    let idx = 0;
+    const img = document.createElement("img");
+    img.className = "inv-q-avatar-img";
+    img.alt = s.nome || "Suspeito";
+    img.src = base + exts[idx];
+    img.addEventListener("error", () => {
+      idx++;
+      if (idx < exts.length) img.src = base + exts[idx];
+      else {
+        wrap.textContent = "";
+        wrap.appendChild(el("span", "inv-q-avatar-ini", inicial));
+      }
+    });
+    wrap.appendChild(img);
+    return wrap;
+  }
+
+  function renderizarQuadroVivo(raiz, opcoes) {
+    if (!raiz) return;
+    pararAnimacaoQuadro();
+
+    const dossie = (opcoes && opcoes.dossie) || (typeof cfg.getDossie === "function" ? cfg.getDossie() : null);
+    const partida = (opcoes && opcoes.partida) || (typeof cfg.getPartida === "function" ? cfg.getPartida() : null);
+    const suspeitos = (dossie && Array.isArray(dossie.suspeitos)) ? dossie.suspeitos : [];
+    const im = getImersao();
+    const quadro = im.quadro || { cartoes: [], fios: [], status_suspeitos: {}, posicoes: {} };
+    const cartoes = Array.isArray(quadro.cartoes) ? quadro.cartoes : [];
+    const fios = Array.isArray(quadro.fios) ? quadro.fios : [];
+    const statusMap = quadro.status_suspeitos && typeof quadro.status_suspeitos === "object" ? quadro.status_suspeitos : {};
+    const marcasLegado = (partida && partida.marcacoes) || {};
+
+    const layoutPadrao = calcularLayoutAuto(suspeitos, cartoes);
+    const posSalvas = quadro.posicoes && typeof quadro.posicoes === "object" ? quadro.posicoes : {};
+    const posicoes = {};
+    Object.keys(layoutPadrao).forEach(id => {
+      const s = posSalvas[id];
+      posicoes[id] = s && typeof s.x === "number" && typeof s.y === "number"
+        ? { x: s.x, y: s.y }
+        : { ...layoutPadrao[id] };
+    });
+
+    const todosIds = Object.keys(posicoes);
+    let maxX = 520;
+    let maxY = 440;
+    todosIds.forEach(id => {
+      maxX = Math.max(maxX, posicoes[id].x + CARD_W + 40);
+      maxY = Math.max(maxY, posicoes[id].y + CARD_H_EST + 60);
+    });
+
+    const secao = el("section", "inv-quadro-sec inv-vivo-sec");
+
+    // Cabeçalho + ações
+    const barra = el("div", "inv-quadro-barra");
+    barra.appendChild(el("p", "inv-grupo-titulo", "Quadro de detetive vivo"));
+    const acoes = el("div", "inv-quadro-acoes");
+
+    const btnLigar = el("button", "secondary inv-quadro-btn");
+    btnLigar.type = "button";
+    btnLigar.setAttribute("aria-pressed", modoLigarVivo ? "true" : "false");
+    btnLigar.append(icone("link-2", 16), el("span", "", modoLigarVivo ? "Concluir ligação" : "Ligar pistas"));
+    btnLigar.addEventListener("click", () => {
+      modoLigarVivo = !modoLigarVivo;
+      origemToqueId = null;
+      destinoEtiqueta = null;
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    });
+    acoes.appendChild(btnLigar);
+
+    if (focoId) {
+      const btnSairFoco = el("button", "secondary inv-quadro-btn");
+      btnSairFoco.type = "button";
+      btnSairFoco.append(icone("crosshair", 16), el("span", "", "Sair do foco"));
+      btnSairFoco.addEventListener("click", () => {
+        focoId = null;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      acoes.appendChild(btnSairFoco);
+    }
+
+    barra.appendChild(acoes);
+    secao.appendChild(barra);
+
+    if (modoLigarVivo) {
+      secao.appendChild(
+        el("p", "inv-grifo-dica", origemToqueId
+          ? "Toque no segundo cartão para prender o barbante."
+          : "Toque em dois cartões ou arraste direto da tachinha no topo de um cartão.")
+      );
+    }
+
+    // Form rápido de post-it
+    const formPostit = el("form", "inv-q-postit-form");
+    const inpPostit = document.createElement("input");
+    inpPostit.type = "text";
+    inpPostit.maxLength = 120;
+    inpPostit.placeholder = "Novo post-it rápido...";
+    inpPostit.setAttribute("aria-label", "Texto do post-it");
+    const btnAddPostit = el("button", "secondary inv-q-postit-btn");
+    btnAddPostit.type = "submit";
+    btnAddPostit.append(icone("plus", 16), el("span", "", "Post-it"));
+    formPostit.append(inpPostit, btnAddPostit);
+    formPostit.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const txt = inpPostit.value.trim();
+      if (!txt) return;
+      const novoId = "postit-" + Date.now().toString(36);
+      const novosCartoes = cartoes.concat({
+        id: novoId,
+        tipo: "postit",
+        titulo: "Post-it",
+        resumo: txt,
+        autor: getEu()
+      });
+      const novasPos = { ...posicoes, [novoId]: { x: 24, y: Math.max(24, maxY - 120) } };
+      inpPostit.value = "";
+      await salvarQuadro({ ...quadro, cartoes: novosCartoes, posicoes: novasPos });
+      if (typeof cfg.tocarSom === "function") cfg.tocarSom("tachinha");
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    });
+    secao.appendChild(formPostit);
+
+    // Viewport do Mural Livre com Pan + Zoom
+    const viewport = el("div", "inv-vivo-viewport");
+    const palco = el("div", "inv-vivo-palco");
+    palco.style.width = `${maxX}px`;
+    palco.style.height = `${maxY}px`;
+
+    const canvas = document.createElement("canvas");
+    canvas.className = "inv-vivo-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    palco.appendChild(canvas);
+
+    const camadaEtiquetas = el("div", "inv-vivo-etiquetas");
+    palco.appendChild(camadaEtiquetas);
+
+    let zoom = 0.88;
+    let panX = 0;
+    let panY = 0;
+
+    function aplicarTransform() {
+      palco.style.transform = `translate3d(${Math.round(panX)}px, ${Math.round(panY)}px, 0) scale(${zoom})`;
+    }
+
+    function enquadrar() {
+      const r = viewport.getBoundingClientRect();
+      const vw = r.width || 358;
+      const vh = r.height || 380;
+      if (!todosIds.length) {
+        zoom = 1; panX = 0; panY = 0; aplicarTransform(); return;
+      }
+      let minX = Infinity, minY = Infinity, mx = -Infinity, my = -Infinity;
+      todosIds.forEach(id => {
+        const p = posicoes[id];
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        mx = Math.max(mx, p.x + CARD_W);
+        my = Math.max(my, p.y + CARD_H_EST);
+      });
+      const bw = Math.max(180, mx - minX + 24);
+      const bh = Math.max(180, my - minY + 24);
+      zoom = Math.max(0.55, Math.min(1.05, Math.min(vw / bw, vh / bh)));
+      panX = (vw - bw * zoom) / 2 - (minX - 12) * zoom;
+      panY = Math.max(8, (vh - bh * zoom) / 2 - (minY - 12) * zoom);
+      aplicarTransform();
+    }
+
+    function telaParaMundo(clientX, clientY) {
+      const r = viewport.getBoundingClientRect();
+      return {
+        x: (clientX - r.left - panX) / zoom,
+        y: (clientY - r.top - panY) / zoom
+      };
+    }
+
+    // Barra flutuante de controle (-, +, Enquadrar, Auto-organizar)
+    const ctrlBar = el("div", "inv-vivo-bar");
+    const bMenos = el("button", "inv-vivo-ctrl", "-");
+    bMenos.type = "button";
+    bMenos.setAttribute("aria-label", "Diminuir zoom");
+    bMenos.addEventListener("click", () => { zoom = Math.max(0.5, Number((zoom - 0.12).toFixed(2))); aplicarTransform(); });
+
+    const bMais = el("button", "inv-vivo-ctrl", "+");
+    bMais.type = "button";
+    bMais.setAttribute("aria-label", "Aumentar zoom");
+    bMais.addEventListener("click", () => { zoom = Math.min(1.35, Number((zoom + 0.12).toFixed(2))); aplicarTransform(); });
+
+    const bEnq = el("button", "inv-vivo-ctrl");
+    bEnq.type = "button";
+    bEnq.append(icone("maximize-2", 14), el("span", "", "Enquadrar"));
+    bEnq.addEventListener("click", enquadrar);
+
+    const bAuto = el("button", "inv-vivo-ctrl");
+    bAuto.type = "button";
+    bAuto.append(icone("sparkles", 14), el("span", "", "Auto-organizar"));
+    bAuto.addEventListener("click", async () => {
+      const novoLayout = calcularLayoutAuto(suspeitos, cartoes);
+      Object.keys(novoLayout).forEach(id => {
+        posicoes[id] = { ...novoLayout[id] };
+        const elC = palco.querySelector(`[data-q-id="${CSS.escape(id)}"]`);
+        if (elC) {
+          elC.classList.add("inv-vivo-anim");
+          elC.style.left = `${novoLayout[id].x}px`;
+          elC.style.top = `${novoLayout[id].y}px`;
+          setTimeout(() => elC.classList.remove("inv-vivo-anim"), 360);
+        }
+      });
+      acordarFisica();
+      enquadrar();
+      await salvarQuadro({ ...quadro, posicoes });
+      avisar("Quadro organizado.");
+    });
+
+    ctrlBar.append(bMenos, bMais, bEnq, bAuto);
+
+    // Pan no fundo do mural
+    let panArrastando = null;
+    viewport.addEventListener("pointerdown", ev => {
+      if (ev.target !== viewport && ev.target !== palco) return;
+      panArrastando = { sx: ev.clientX, sy: ev.clientY, ox: panX, oy: panY };
+      try { viewport.setPointerCapture(ev.pointerId); } catch (_) { }
+    });
+    viewport.addEventListener("pointermove", ev => {
+      if (!panArrastando) return;
+      panX = panArrastando.ox + (ev.clientX - panArrastando.sx);
+      panY = panArrastando.oy + (ev.clientY - panArrastando.sy);
+      aplicarTransform();
+    });
+    const encerrarPan = () => { panArrastando = null; };
+    viewport.addEventListener("pointerup", encerrarPan);
+    viewport.addEventListener("pointercancel", encerrarPan);
+
+    const mapaNomes = new Map();
+    const conectadosFoco = new Set();
+    if (focoId) {
+      conectadosFoco.add(focoId);
+      fios.forEach(f => {
+        if (f.de === focoId) conectadosFoco.add(f.para);
+        if (f.para === focoId) conectadosFoco.add(f.de);
+      });
+    }
+
+    async function removerFio(fioId) {
+      const novosFios = fios.filter(f => f.id !== fioId);
+      fioEditando = null;
+      await salvarQuadro({ ...quadro, fios: novosFios, posicoes });
+      if (typeof cfg.tocarSom === "function") cfg.tocarSom("cortar");
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    }
+
+    function criarConexaoPendente(de, para) {
+      if (!de || !para || de === para) return;
+      vibrar(18);
+      if (typeof cfg.tocarSom === "function") cfg.tocarSom("tachinha");
+      destinoEtiqueta = { de, para };
+      origemToqueId = null;
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    }
+
+    function conectarEventosCartao(card, pinBtn, cardId, idx) {
+      const tilt = ((idx % 3) - 1) * 0.9;
+      card.style.setProperty("--inv-tilt", `${tilt}deg`);
+      card.style.left = `${posicoes[cardId].x}px`;
+      card.style.top = `${posicoes[cardId].y}px`;
+      if (focoId && !conectadosFoco.has(cardId)) card.classList.add("inv-vivo-dim");
+      if (focoId === cardId) card.classList.add("inv-vivo-focado");
+      if (origemToqueId === cardId) card.classList.add("inv-q-origem");
+
+      // Arraste da tachinha para puxar fio vivo
+      pinBtn.addEventListener("pointerdown", ev => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        const pt = telaParaMundo(ev.clientX, ev.clientY);
+        if (quadroAtivo) quadroAtivo.fioArrastando = { de: cardId, x: pt.x, y: pt.y };
+        acordarFisica();
+        try { pinBtn.setPointerCapture(ev.pointerId); } catch (_) { }
+      });
+      pinBtn.addEventListener("pointermove", ev => {
+        if (!quadroAtivo || !quadroAtivo.fioArrastando || quadroAtivo.fioArrastando.de !== cardId) return;
+        const pt = telaParaMundo(ev.clientX, ev.clientY);
+        quadroAtivo.fioArrastando.x = pt.x;
+        quadroAtivo.fioArrastando.y = pt.y;
+        enviarBroadcast("wire-drag", { de: cardId, x: Math.round(pt.x), y: Math.round(pt.y) });
+        acordarFisica();
+      });
+      const soltarFio = ev => {
+        if (!quadroAtivo || !quadroAtivo.fioArrastando || quadroAtivo.fioArrastando.de !== cardId) return;
+        const pt = telaParaMundo(ev.clientX, ev.clientY);
+        quadroAtivo.fioArrastando = null;
+        enviarBroadcast("wire-end", {});
+        // Encontra cartão sob o ponto solto
+        let alvo = null;
+        for (const id of Object.keys(posicoes)) {
+          if (id === cardId) continue;
+          const p = posicoes[id];
+          if (pt.x >= p.x - 16 && pt.x <= p.x + CARD_W + 16 && pt.y >= p.y - 20 && pt.y <= p.y + CARD_H_EST + 20) {
+            alvo = id;
+            break;
+          }
+        }
+        if (alvo) criarConexaoPendente(cardId, alvo);
+        else acordarFisica();
+      };
+      pinBtn.addEventListener("pointerup", soltarFio);
+      pinBtn.addEventListener("pointercancel", soltarFio);
+
+      // Arraste do cartão no mural
+      let drag = null;
+      let ultimoTap = 0;
+      card.addEventListener("pointerdown", ev => {
+        if (ev.target.closest("select, button, input")) return;
+        ev.stopPropagation();
+        if (modoLigarVivo) {
+          if (!origemToqueId) {
+            origemToqueId = cardId;
+            if (typeof cfg.renderizar === "function") cfg.renderizar();
+          } else if (origemToqueId === cardId) {
+            origemToqueId = null;
+            if (typeof cfg.renderizar === "function") cfg.renderizar();
+          } else {
+            criarConexaoPendente(origemToqueId, cardId);
+          }
+          return;
+        }
+        const agora = Date.now();
+        if (agora - ultimoTap < 300) {
+          focoId = focoId === cardId ? null : cardId;
+          if (typeof cfg.renderizar === "function") cfg.renderizar();
+          return;
+        }
+        ultimoTap = agora;
+
+        const pt = telaParaMundo(ev.clientX, ev.clientY);
+        drag = {
+          dx: pt.x - posicoes[cardId].x,
+          dy: pt.y - posicoes[cardId].y,
+          moveu: false
+        };
+        card.classList.add("arrastando");
+        try { card.setPointerCapture(ev.pointerId); } catch (_) { }
+      });
+      card.addEventListener("pointermove", ev => {
+        if (!drag) return;
+        const pt = telaParaMundo(ev.clientX, ev.clientY);
+        const nx = Math.max(8, Math.round(pt.x - drag.dx));
+        const ny = Math.max(12, Math.round(pt.y - drag.dy));
+        posicoes[cardId] = { x: nx, y: ny };
+        card.style.left = `${nx}px`;
+        card.style.top = `${ny}px`;
+        drag.moveu = true;
+        enviarBroadcast("card-move", { id: cardId, x: nx, y: ny });
+        acordarFisica();
+      });
+      const soltarCartao = async () => {
+        if (!drag) return;
+        const moveu = drag.moveu;
+        drag = null;
+        card.classList.remove("arrastando");
+        if (moveu) {
+          acordarFisica();
+          await salvarQuadro({ ...quadro, posicoes });
+        }
+      };
+      card.addEventListener("pointerup", soltarCartao);
+      card.addEventListener("pointercancel", soltarCartao);
+    }
+
+    let idxCard = 0;
+
+    // Cartões de suspeitos
+    suspeitos.forEach(s => {
+      const cid = `susp-${s.id}`;
+      mapaNomes.set(cid, s.nome || "Suspeito");
+      const stAtual = statusMap[s.id] || marcasLegado[s.id] || "neutro";
+      const card = el("div", `inv-q-card inv-vivo-card inv-q-suspeito st-${stAtual}`);
+      card.dataset.qId = cid;
+
+      const pinBtn = el("button", "inv-vivo-pin");
+      pinBtn.type = "button";
+      pinBtn.setAttribute("aria-label", `Puxar fio de ${s.nome || "suspeito"}`);
+      card.appendChild(pinBtn);
+
+      const topoC = el("div", "inv-q-card-topo");
+      topoC.appendChild(criarAvatarResiliente(s));
+      const meta = el("div", "inv-q-card-meta");
+      meta.appendChild(el("span", "inv-q-tipo", "SUSPEITO"));
+      meta.appendChild(el("strong", "inv-q-nome", s.nome || "Suspeito"));
+      topoC.appendChild(meta);
+
+      const btnFoco = el("button", "inv-vivo-foco-btn");
+      btnFoco.type = "button";
+      btnFoco.setAttribute("aria-label", `Holofote em ${s.nome || "suspeito"}`);
+      btnFoco.appendChild(icone("crosshair", 14));
+      btnFoco.addEventListener("click", ev => {
+        ev.stopPropagation();
+        focoId = focoId === cid ? null : cid;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      topoC.appendChild(btnFoco);
+      card.appendChild(topoC);
+
+      const sel = document.createElement("select");
+      sel.className = "inv-q-status-sel";
+      sel.setAttribute("aria-label", `Status de ${s.nome || "suspeito"}`);
+      STATUS_SUSPEITO.forEach(op => {
+        const o = document.createElement("option");
+        o.value = op.id;
+        o.textContent = op.label;
+        sel.appendChild(o);
+      });
+      sel.value = stAtual;
+      sel.addEventListener("change", async () => {
+        const novoStatus = { ...statusMap, [s.id]: sel.value };
+        await salvarQuadro({ ...quadro, status_suspeitos: novoStatus, posicoes });
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      card.appendChild(sel);
+
+      conectarEventosCartao(card, pinBtn, cid, idxCard++);
+      palco.appendChild(card);
+    });
+
+    // Cartões pinados (provas e post-its)
+    cartoes.forEach(c => {
+      const rotulo = c.tipo === "postit" ? (c.resumo || "Post-it").slice(0, 32) : (c.titulo || "Prova");
+      mapaNomes.set(c.id, rotulo);
+      const card = el("div", `inv-q-card inv-vivo-card inv-q-${c.tipo === "postit" ? "postit" : "prova"}`);
+      card.dataset.qId = c.id;
+
+      const pinBtn = el("button", "inv-vivo-pin");
+      pinBtn.type = "button";
+      pinBtn.setAttribute("aria-label", `Puxar fio de ${rotulo}`);
+      card.appendChild(pinBtn);
+
+      const cab = el("div", "inv-q-card-cab");
+      cab.appendChild(el("span", "inv-q-tipo", c.tipo === "postit" ? `POST-IT · ${getNomeDe(c.autor)}` : "PROVA"));
+      const acCard = el("div", "inv-vivo-card-acoes");
+      const btnFoco = el("button", "inv-vivo-foco-btn");
+      btnFoco.type = "button";
+      btnFoco.setAttribute("aria-label", `Holofote em ${rotulo}`);
+      btnFoco.appendChild(icone("crosshair", 14));
+      btnFoco.addEventListener("click", ev => {
+        ev.stopPropagation();
+        focoId = focoId === c.id ? null : c.id;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      const btnRem = el("button", "linkbtn inv-q-rem", "x");
+      btnRem.type = "button";
+      btnRem.setAttribute("aria-label", "Remover cartão");
+      btnRem.addEventListener("click", async ev => {
+        ev.stopPropagation();
+        const novosCartoes = cartoes.filter(x => x.id !== c.id);
+        const novosFios = fios.filter(f => f.de !== c.id && f.para !== c.id);
+        delete posicoes[c.id];
+        await salvarQuadro({ ...quadro, cartoes: novosCartoes, fios: novosFios, posicoes });
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      acCard.append(btnFoco, btnRem);
+      cab.appendChild(acCard);
+      card.appendChild(cab);
+
+      if (c.tipo !== "postit") card.appendChild(el("strong", "inv-q-nome", c.titulo || "Prova"));
+      if (c.resumo) card.appendChild(el("p", "inv-q-resumo", c.resumo));
+
+      conectarEventosCartao(card, pinBtn, c.id, idxCard++);
+      palco.appendChild(card);
+    });
+
+    // Etiquetas penduradas nos barbantes
+    const etiquetasEls = new Map();
+    fios.forEach(fio => {
+      const pill = el("button", "inv-vivo-etiqueta", fio.etiqueta || "Fio");
+      pill.type = "button";
+      pill.addEventListener("click", ev => {
+        ev.stopPropagation();
+        fioEditando = fio;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      camadaEtiquetas.appendChild(pill);
+      etiquetasEls.set(fio.id, pill);
+    });
+
+    viewport.append(palco, ctrlBar);
+    secao.appendChild(viewport);
+
+    // Formulário de nova ligação (etiqueta opcional)
+    if (destinoEtiqueta) {
+      const boxFio = el("form", "inv-q-fio-form");
+      const nA = mapaNomes.get(destinoEtiqueta.de) || "Cartão A";
+      const nB = mapaNomes.get(destinoEtiqueta.para) || "Cartão B";
+      boxFio.appendChild(el("p", "inv-q-fio-titulo", `Conectar: ${nA} e ${nB}`));
+      const inpEt = document.createElement("input");
+      inpEt.type = "text";
+      inpEt.maxLength = 60;
+      inpEt.placeholder = "Etiqueta no fio (ex.: Álibi no cinema)";
+      inpEt.setAttribute("aria-label", "Etiqueta da conexão");
+      const rowB = el("div", "inv-q-fio-btns");
+      const bSalvar = el("button", "primary", "Prender barbante");
+      bSalvar.type = "submit";
+      const bCanc = el("button", "secondary", "Cancelar");
+      bCanc.type = "button";
+      bCanc.addEventListener("click", () => {
+        destinoEtiqueta = null;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      rowB.append(bSalvar, bCanc);
+      boxFio.append(inpEt, rowB);
+      boxFio.addEventListener("submit", async ev => {
+        ev.preventDefault();
+        const jaExiste = fios.some(
+          f => (f.de === destinoEtiqueta.de && f.para === destinoEtiqueta.para) ||
+               (f.de === destinoEtiqueta.para && f.para === destinoEtiqueta.de)
+        );
+        if (!jaExiste) {
+          const novosFios = fios.concat({
+            id: "fio-" + Date.now().toString(36),
+            de: destinoEtiqueta.de,
+            para: destinoEtiqueta.para,
+            etiqueta: inpEt.value.trim().slice(0, 60)
+          });
+          await salvarQuadro({ ...quadro, fios: novosFios, posicoes });
+        }
+        destinoEtiqueta = null;
+        modoLigarVivo = false;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      secao.appendChild(boxFio);
+    }
+
+    // Editor rápido ao clicar na etiqueta pendurada no fio
+    if (fioEditando) {
+      const boxEd = el("form", "inv-q-fio-form");
+      const nA = mapaNomes.get(fioEditando.de) || "Pista A";
+      const nB = mapaNomes.get(fioEditando.para) || "Pista B";
+      boxEd.appendChild(el("p", "inv-q-fio-titulo", `Fio: ${nA} — ${nB}`));
+      const inpEd = document.createElement("input");
+      inpEd.type = "text";
+      inpEd.maxLength = 60;
+      inpEd.value = fioEditando.etiqueta || "";
+      inpEd.placeholder = "Editar etiqueta do fio...";
+      const rowEd = el("div", "inv-q-fio-btns");
+      const bOk = el("button", "primary", "Salvar");
+      bOk.type = "submit";
+      const bCortar = el("button", "secondary", "Cortar fio");
+      bCortar.type = "button";
+      bCortar.addEventListener("click", () => removerFio(fioEditando.id));
+      const bFech = el("button", "linkbtn", "Fechar");
+      bFech.type = "button";
+      bFech.addEventListener("click", () => {
+        fioEditando = null;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      rowEd.append(bOk, bCortar, bFech);
+      boxEd.append(inpEd, rowEd);
+      boxEd.addEventListener("submit", async ev => {
+        ev.preventDefault();
+        const novosFios = fios.map(f => f.id === fioEditando.id ? { ...f, etiqueta: inpEd.value.trim().slice(0, 60) } : f);
+        fioEditando = null;
+        await salvarQuadro({ ...quadro, fios: novosFios, posicoes });
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      secao.appendChild(boxEd);
+    }
+
+    raiz.appendChild(secao);
+
+    quadroAtivo = {
+      viewport,
+      palco,
+      canvas,
+      posicoes,
+      fios,
+      cordas: new Map(),
+      etiquetasEls,
+      larguraMundo: maxX,
+      alturaMundo: maxY,
+      fioArrastando: null,
+      fioRemoto: null,
+      cordaAtiva: null,
+      cordaRemota: null,
+      quadrosAtivos: 45
+    };
+
+    requestAnimationFrame(() => {
+      enquadrar();
+      acordarFisica();
+    });
+  }
+
+  window.InvFase2 = {
+    configurar(opcoes) {
+      cfg = { ...cfg, ...(opcoes || {}) };
+    },
+    conectarCaso,
+    desconectar,
+    getEstadoExtra() { return estadoExtra; },
+    salvarExtra,
+    renderizarQuadroVivo
+  };
+})();
