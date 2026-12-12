@@ -7121,6 +7121,7 @@
         const fatia = Math.floor(ang / passo);
         if (ultimo !== null && fatia !== ultimo) {
           somTique();
+          if (window.LPPresencaVD) window.LPPresencaVD.notificarPinoRoleta();
           p.classList.remove("tique"); void p.getBoundingClientRect(); p.classList.add("tique");   // a ponteira bate no pino
           if (fimEm - performance.now() < 1000) vibrar(8);   // vibração só no último segundo da desaceleração
         }
@@ -7232,6 +7233,7 @@
       }
       n.giro = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), alvo };
     });
+    if (window.LPPresencaVD) window.LPPresencaVD.anunciarGiroBroadcast(alvo, 16);
   }
 
   function escolher(tipo) {
@@ -11000,6 +11002,18 @@
     });
   }
 
+  if (window.LPPresencaVD && $("wheel")) {
+    window.LPPresencaVD.ativarRoletaFisica({
+      wheelEl: $("wheel"),
+      ponteiraEl: $("ponteira"),
+      segmentos: SEGMENTOS,
+      podeGirar: () => !!(estado && !girando && estado.vez === eu && !estado.carta && estado.vencedor === null && !estado.enredo && !bateriaAlguem(estado)),
+      getRotacao: () => rotacao,
+      setRotacao: g => { rotacao = g; },
+      onDispararGiro: () => girar()
+    });
+  }
+
   if (window.InvImersao) {
           grp.appendChild(window.InvImersao.criarCartaoEnvelopeLacrado(t, rest, aoAbrir));
         } else {
@@ -11190,6 +11204,18 @@
     }
     ["dlgInvDoc", "dlgInvTrava", "dlgInvNota", "dlgInvAcusacao"].forEach(id => {
       if ($(id)) window.LPSensorial.ativarArrasteFechar($(id));
+    });
+  }
+
+  if (window.LPPresencaVD && $("wheel")) {
+    window.LPPresencaVD.ativarRoletaFisica({
+      wheelEl: $("wheel"),
+      ponteiraEl: $("ponteira"),
+      segmentos: SEGMENTOS,
+      podeGirar: () => !!(estado && !girando && estado.vez === eu && !estado.carta && estado.vencedor === null && !estado.enredo && !bateriaAlguem(estado)),
+      getRotacao: () => rotacao,
+      setRotacao: g => { rotacao = g; },
+      onDispararGiro: () => girar()
     });
   }
 
@@ -12033,6 +12059,18 @@
     }
     ["dlgInvDoc", "dlgInvTrava", "dlgInvNota", "dlgInvAcusacao"].forEach(id => {
       if ($(id)) window.LPSensorial.ativarArrasteFechar($(id));
+    });
+  }
+
+  if (window.LPPresencaVD && $("wheel")) {
+    window.LPPresencaVD.ativarRoletaFisica({
+      wheelEl: $("wheel"),
+      ponteiraEl: $("ponteira"),
+      segmentos: SEGMENTOS,
+      podeGirar: () => !!(estado && !girando && estado.vez === eu && !estado.carta && estado.vencedor === null && !estado.enredo && !bateriaAlguem(estado)),
+      getRotacao: () => rotacao,
+      setRotacao: g => { rotacao = g; },
+      onDispararGiro: () => girar()
     });
   }
 
