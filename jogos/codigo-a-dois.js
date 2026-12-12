@@ -42,7 +42,7 @@
   }
 
   async function iniciarGrade() {
-    const { sb, eu } = ctxJogo.dadosSala;
+    const { sb, sala, eu } = ctxJogo.dadosSala;
     const p = ctxJogo.partida;
     const est = (p && p.estado) || {};
     const todas = await carregarPalavras(sb);
@@ -57,11 +57,27 @@
     const rodada = est.fase ? Number(p.rodada || 1) + 1 : Number(p.rodada || 1);
     const guia = est.fase ? 1 - Number(est.guia || 0) : eu;
 
-    const ok = await ctxJogo.enviarSegredo(rodada, "mapa", { casal, armadilha });
-    if (!ok) return;
+    // Grava sempre o mapa secreto sob o jogador do NOVO Guia antes de avançar a rodada
+    const { error: errSeg } = await sb.rpc("jogo_enviar_segredo", {
+      p_sala_codigo: sala,
+      p_partida_id: p.id,
+      p_rodada: rodada,
+      p_jogador: String(guia),
+      p_chave: "mapa",
+      p_valor: { casal, armadilha }
+    });
+    if (errSeg) {
+      ctxJogo.aviso(errSeg.message || "Não foi possível salvar o mapa secreto.");
+      return;
+    }
 
-    mapaGuia = { casal, armadilha };
-    mapaRodada = rodada;
+    if (guia === eu) {
+      mapaGuia = { casal, armadilha };
+      mapaRodada = rodada;
+    } else {
+      mapaGuia = null;
+      mapaRodada = 0;
+    }
     mapaFinal = null;
 
     await ctxJogo.salvarEstado(
@@ -74,7 +90,8 @@
         pista_palavra: "",
         pista_num: "",
         vitoria: null,
-        motivo_fim: null
+        motivo_fim: null,
+        mapa_revelado: null
       },
       { rodada }
     );
@@ -147,9 +164,18 @@
       reveladas[String(idx)] = tipo;
 
       if (tipo === "armadilha") {
+        if (window.LPSensorial) { window.LPSensorial.vibrar("alerta"); window.LPSensorial.som("carimbo"); }
         await ctxJogo.salvarEstado({ reveladas });
         await finalizarDerrota("armadilha");
         return;
+      }
+
+      if (tipo === "casal" && window.LPSensorial) {
+        window.LPSensorial.vibrar("sucesso");
+        window.LPSensorial.som("acerto");
+      } else if (window.LPSensorial) {
+        window.LPSensorial.vibrar("toque");
+        window.LPSensorial.som("clique");
       }
 
       const acertos = Object.values(reveladas).filter(v => v === "casal").length;
@@ -194,7 +220,13 @@
     const p = ctxJogo.partida;
     const est = p.estado || {};
     const rodada = Number(p.rodada || 1);
-    if (est.fase === "jogando" && Number(est.guia || 0) === eu && mapaRodada !== rodada) {
+    const souGuia = est.fase === "jogando" && Number(est.guia || 0) === eu;
+    if (!souGuia) {
+      mapaGuia = null;
+      mapaRodada = 0;
+      return;
+    }
+    if (mapaRodada !== rodada || !mapaGuia) {
       mapaGuia = await ctxJogo.lerMeuSegredo(rodada, "mapa");
       mapaRodada = rodada;
     }
@@ -242,7 +274,7 @@
         const form = el("form", "jogos-pista-form");
         const inpP = document.createElement("input");
         inpP.type = "text";
-        inpP.placeholder = "Palavra-chave (opcional)";
+        inpP.placeholder = "Palavra-chave";
         inpP.maxLength = 30;
         inpP.value = est.pista_palavra || "";
         const inpN = document.createElement("input");
@@ -259,7 +291,13 @@
           salvarPista(inpP.value, inpN.value);
         });
         card.appendChild(form);
-        card.appendChild(el("p", "jogos-sub", "Seu mapa secreto está marcado nas bordas. Dê uma pista de 1 palavra na chamada."));
+        const leg = el("div", "jogos-codigo-legenda");
+        const lCasal = el("span", "jogos-codigo-leg-item");
+        lCasal.append(el("i", "jogos-codigo-dot casal"), el("span", "", "Alvo do casal (7)"));
+        const lArm = el("span", "jogos-codigo-leg-item");
+        lArm.append(el("i", "jogos-codigo-dot armadilha"), el("span", "", "Armadilha (1)"));
+        leg.append(lCasal, lArm);
+        card.appendChild(leg);
       } else {
         card.appendChild(el("p", "jogos-sub", `Ouça a pista de ${nomes[guia]} e toque nas palavras do casal.`));
       }
