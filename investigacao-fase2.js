@@ -25,6 +25,34 @@
   let ultimoBroadcast = 0;
   let arrastandoLocal = false;
   let cameraPorCaso = new Map();
+  let limpezaFioGlobal = null;
+
+  function cancelarArrasteFioGlobal() {
+    if (!quadroAtivo) return;
+    const tinha = !!quadroAtivo.fioArrastando;
+    quadroAtivo.fioArrastando = null;
+    arrastandoLocal = false;
+    if (tinha) {
+      enviarBroadcast("wire-end", {});
+      acordarFisica();
+    }
+  }
+
+  function registrarLimpezaFioGlobal() {
+    if (limpezaFioGlobal) return;
+    limpezaFioGlobal = () => cancelarArrasteFioGlobal();
+    window.addEventListener("pointerup", limpezaFioGlobal);
+    window.addEventListener("pointercancel", limpezaFioGlobal);
+    window.addEventListener("blur", limpezaFioGlobal);
+  }
+
+  function removerLimpezaFioGlobal() {
+    if (!limpezaFioGlobal) return;
+    window.removeEventListener("pointerup", limpezaFioGlobal);
+    window.removeEventListener("pointercancel", limpezaFioGlobal);
+    window.removeEventListener("blur", limpezaFioGlobal);
+    limpezaFioGlobal = null;
+  }
   let dlgInterrogatorioEl = null;
   let interrogando = false;
   let suspeitoInterrogadoId = null;
@@ -139,6 +167,7 @@
 
   async function desconectar() {
     pararAnimacaoQuadro();
+    removerLimpezaFioGlobal();
     pararClima();
     quadroAtivo = null;
     focoId = null;
@@ -1149,6 +1178,7 @@
       cordaRemota: null,
       quadrosAtivos: 45
     };
+    registrarLimpezaFioGlobal();
 
     requestAnimationFrame(() => {
       if (camSalva) aplicarTransform();
