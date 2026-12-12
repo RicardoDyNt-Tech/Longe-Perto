@@ -4259,9 +4259,19 @@
     linhaV5("envelopes", "DELETE", { id: x.id });
   }
 
-  // "Abrir juntos": só com os dois na sala; quem tocar abre para os dois
+  // "Abrir juntos": só com os dois na sala; quem tocar rompe o lacre e abre para os dois
   async function abrirEnvelope(x) {
     if (!ambosPresentes() || x.aberto_em) return;
+    if (window.LPLacre && typeof window.LPLacre.pedirAbertura === "function") {
+      const ok = await window.LPLacre.pedirAbertura({
+        tipo: "envelope",
+        cabecalho: "Abrir juntos",
+        titulo: `Envelope de ${nomeDe(x.de)}`,
+        subtitulo: "Os dois estão aqui. Deslize o selo de lacre para abrir a carta ao mesmo tempo.",
+        acaoRotulo: "Deslize o lacre para abrir"
+      });
+      if (!ok) return;
+    }
     const agora = new Date().toISOString();
     const { data, error } = await sb.from("envelopes").update({ aberto_em: agora }).eq("id", x.id).select("*").single();
     if (error) return erro("erroJogo", "Não consegui abrir o envelope. Confira a internet e tente de novo.");
@@ -4278,6 +4288,7 @@
     const ov = $("envAbrindo");
     ov.hidden = false;
     ov.classList.remove("anima"); void ov.offsetWidth; ov.classList.add("anima");
+    if (window.LPSensorial) window.LPSensorial.som("lacre");
     vibrar([80, 40, 80]);
   });
 
@@ -4415,6 +4426,8 @@
     return box;
   }
 
+  const capsulasReveladas = new Set();
+
   function desenharCapsulas() {
     if (!estado || !estado.fixa) return;
     const outro = 1 - eu, nOutro = nomeDe(outro);
@@ -4446,15 +4459,43 @@
         info.appendChild(el("span", "cap-status", d[outro] == null ? `Esperando ${nOutro} responder de novo` : `${nOutro} respondeu de novo`));
       } else {
         info.appendChild(el("span", "autor", `guardada em ${dataCurta(x.criada_em)} · aberta em ${dataBR(x.abre_em)}`));
-        const q = el("div", "cap-quadros");
-        [[eu, "Você"], [outro, nOutro]].forEach(([i, quem]) => {
-          [["antes", x.respostas[i]], ["agora", x.respostas_depois[i]]].forEach(([quando, txt]) => {
-            const c = el("div", "cap-quadro");
-            c.append(el("span", "quem", `${quem} ${quando}`), el("p", "", txt));
-            q.appendChild(c);
+        if (!capsulasReveladas.has(x.id) && window.LPLacre && typeof window.LPLacre.pedirAbertura === "function") {
+          const lac = el("div", "cap-lacrada");
+          lac.appendChild(el("span", "cap-status", "Lacre pronto para romper e comparar antes × agora."));
+          const bRomper = el("button", "primary cap-lacrada-btn");
+          bRomper.type = "button";
+          const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          ic.setAttribute("class", "icone icone-16");
+          ic.setAttribute("aria-hidden", "true");
+          const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+          u.setAttribute("href", "icones.svg#lock");
+          ic.appendChild(u);
+          bRomper.append(ic, document.createTextNode("Romper lacre da cápsula"));
+          bRomper.addEventListener("click", async () => {
+            const ok = await window.LPLacre.pedirAbertura({
+              tipo: "capsula",
+              cabecalho: "Abrir cápsula do tempo",
+              titulo: `“${x.pergunta}”`,
+              subtitulo: `Guardada em ${dataCurta(x.criada_em)}. Deslize o lacre para revelar as respostas de antes e agora.`,
+              acaoRotulo: "Deslize o lacre para revelar"
+            });
+            if (!ok) return;
+            capsulasReveladas.add(x.id);
+            desenharCapsulas();
           });
-        });
-        info.appendChild(q);
+          lac.appendChild(bRomper);
+          info.appendChild(lac);
+        } else {
+          const q = el("div", "cap-quadros");
+          [[eu, "Você"], [outro, nOutro]].forEach(([i, quem]) => {
+            [["antes", x.respostas[i]], ["agora", x.respostas_depois[i]]].forEach(([quando, txt]) => {
+              const c = el("div", "cap-quadro");
+              c.append(el("span", "quem", `${quem} ${quando}`), el("p", "", txt));
+              q.appendChild(c);
+            });
+          });
+          info.appendChild(q);
+        }
       }
       li.appendChild(info);
       grupos[fase].appendChild(li);
@@ -5552,7 +5593,18 @@
   }
   async function abrirAbra(x) {
     if (x.de === eu || x.aberto_em) return;
-    if (!await perguntar("É mesmo a hora?", { ok: "Abrir agora" })) return;
+    if (window.LPLacre && typeof window.LPLacre.pedirAbertura === "function") {
+      const ok = await window.LPLacre.pedirAbertura({
+        tipo: "abra",
+        cabecalho: "É mesmo a hora?",
+        titulo: `Abra quando… ${x.ocasiao}`,
+        subtitulo: `Carta lacrada de ${nomeDe(x.de)}. Deslize o selo até o fim para romper e ler agora.`,
+        acaoRotulo: "Deslize o lacre para abrir"
+      });
+      if (!ok) return;
+    } else if (!await perguntar("É mesmo a hora?", { ok: "Abrir agora" })) {
+      return;
+    }
     const agora = new Date().toISOString();
     const { data, error } = await sb.from("abra_quando").update({ aberto_em: agora }).eq("id", x.id).is("aberto_em", null).select("*").maybeSingle();
     if (error) return erro("erroJogo", "Não consegui abrir agora. Confira a internet e tente de novo.");
