@@ -1680,8 +1680,13 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .jogos-recompensa-destaque{display:flex; flex-direction:column; gap:4px; padding:var(--esp-3); border-radius:var(--r-b); border:1px solid var(--acc); background:var(--acc-soft)}
 .jogos-grade-4{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; width:100%}
 .jogos-cel-4{min-height:54px; padding:6px 4px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); color:var(--ink); font-size:var(--t-rotulo); font-weight:500; line-height:1.2; text-align:center; word-break:break-word; hyphens:auto; display:flex; align-items:center; justify-content:center}
-.jogos-cel-4.guia-casal{border:2px solid var(--ok)}
-.jogos-cel-4.guia-armadilha{border:2px solid var(--desafio)}
+.jogos-cel-4.guia-casal{border:2px solid var(--ok); background:var(--acc-soft)}
+.jogos-cel-4.guia-armadilha{border:2px dashed var(--desafio)}
+.jogos-codigo-legenda{display:flex; flex-wrap:wrap; gap:var(--esp-3); font-size:var(--t-rotulo); color:var(--muted)}
+.jogos-codigo-leg-item{display:inline-flex; align-items:center; gap:6px}
+.jogos-codigo-dot{width:12px; height:12px; border-radius:var(--r-p); display:inline-block}
+.jogos-codigo-dot.casal{border:2px solid var(--ok); background:var(--acc-soft)}
+.jogos-codigo-dot.armadilha{border:2px dashed var(--desafio); background:var(--s2)}
 .jogos-cel-4.revelada.tipo-casal{background:var(--acc-soft); border-color:var(--ok); color:var(--ink)}
 .jogos-cel-4.revelada.tipo-neutro{background:var(--bg); border-color:var(--line); color:var(--muted); opacity:.72}
 .jogos-cel-4.revelada.tipo-armadilha{background:var(--desafio); border-color:var(--desafio); color:var(--on-color)}
@@ -1940,6 +1945,10 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .maos-viva-halo.outro{border-style:dashed; border-color:var(--ink)}
 .maos-viva-fusao{position:absolute; width:112px; height:112px; border-radius:var(--r-full); transform:translate(-50%, -50%); pointer-events:none; border:2px solid var(--acc); background:var(--acc-soft); animation:maosPulso 1.3s ease-in-out infinite}
 .maos-viva-tempo{position:absolute; left:50%; bottom:14px; transform:translateX(-50%); padding:4px 12px; border-radius:var(--r-full); border:1px solid var(--acc); background:var(--s1); color:var(--ink); font-size:var(--t-sec); font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none}
+.jogos-dur-barra{display:flex; flex-direction:column; gap:var(--esp-2); padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s1)}
+.jogos-dur-prog{font-size:var(--t-rotulo); font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-variant-numeric:tabular-nums}
+.jogos-dur-chips{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px}
+.jogos-dur-btn{width:100%; min-height:32px; padding:4px 6px; font-size:var(--t-rotulo); white-space:nowrap}
 @keyframes maosPulso{0%,100%{transform:translate(-50%, -50%) scale(.94); opacity:.78}50%{transform:translate(-50%, -50%) scale(1.08); opacity:1}}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}

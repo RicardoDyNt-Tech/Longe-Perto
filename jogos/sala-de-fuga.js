@@ -244,11 +244,20 @@
       }
 
       if (!data.correto) {
+        if (window.LPSensorial) {
+          window.LPSensorial.vibrar("alerta");
+          window.LPSensorial.som("cortar");
+        }
         await ctxJogo.salvarEstado({
           tentativas: Number(est.tentativas || 0) + 1,
           feedback_erro: data.mensagem || "Combinação incorreta."
         });
         return;
+      }
+
+      if (window.LPSensorial) {
+        window.LPSensorial.vibrar("sucesso");
+        window.LPSensorial.som("acerto");
       }
 
       if (data.concluido) {
@@ -304,6 +313,10 @@
           if (k === "Limpar") cofreDigitos = "";
           else if (k === "Apagar") cofreDigitos = cofreDigitos.slice(0, -1);
           else if (cofreDigitos.length < 4) cofreDigitos += k;
+          if (window.LPSensorial) {
+            window.LPSensorial.vibrar("toque");
+            window.LPSensorial.som("clique");
+          }
           render();
         });
         tec.appendChild(b);
@@ -319,6 +332,10 @@
         b.setAttribute("aria-pressed", ligado ? "true" : "false");
         b.addEventListener("click", () => {
           chavesEstado[idx] = !chavesEstado[idx];
+          if (window.LPSensorial) {
+            window.LPSensorial.vibrar("toque");
+            window.LPSensorial.som("clique");
+          }
           render();
         });
         grid.appendChild(b);
@@ -337,7 +354,14 @@
       ].forEach(([rot, fn]) => {
         const b = el("button", "secondary", rot);
         b.type = "button";
-        b.addEventListener("click", () => { fn(); render(); });
+        b.addEventListener("click", () => {
+          fn();
+          if (window.LPSensorial) {
+            window.LPSensorial.vibrar("toque");
+            window.LPSensorial.som("clique");
+          }
+          render();
+        });
         ctrls.appendChild(b);
       });
       wrapR.appendChild(ctrls);
@@ -357,6 +381,10 @@
         b.addEventListener("click", () => {
           if (simbolosSeq.length < 4) {
             simbolosSeq.push(s);
+            if (window.LPSensorial) {
+              window.LPSensorial.vibrar("toque");
+              window.LPSensorial.som("clique");
+            }
             render();
           }
         });

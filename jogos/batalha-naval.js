@@ -193,6 +193,18 @@
       }
 
       const resultado = data.resultado || "agua";
+      if (window.LPSensorial) {
+        if (resultado === "afundou") {
+          window.LPSensorial.vibrar("carimbo");
+          window.LPSensorial.som("carimbo");
+        } else if (resultado === "acerto") {
+          window.LPSensorial.vibrar("sucesso");
+          window.LPSensorial.som("acerto");
+        } else {
+          window.LPSensorial.vibrar("toque");
+          window.LPSensorial.som("agua");
+        }
+      }
       meusDisparos[cel] = resultado;
       const recompensas = Array.isArray(est.recompensas) ? est.recompensas.slice() : [];
       let ultimoAfundado = est.ultimo_afundado || null;

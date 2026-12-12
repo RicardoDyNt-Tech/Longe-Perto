@@ -16,6 +16,7 @@
   let tracoAtual = null;
   let desenhando = false;
   let corAtual = CORES[0].valor;
+  let offBroadcastTraco = null;
   let borracha = false;
   let espessura = 10;
   let canvasEl = null;
@@ -381,6 +382,9 @@
         if (ult && Math.abs(pt[0] - ult[0]) + Math.abs(pt[1] - ult[1]) < 4) return;
         tracoAtual.pts.push(pt);
         prepararCanvas(canvasEl, tracosLocais);
+        if (window.LPCoreBroadcast) {
+          window.LPCoreBroadcast.enviar("traco-live", { tracos: tracosLocais }, { throttleMs: 40 });
+        }
         agendarSyncTracos();
       });
       const terminar = async () => {
@@ -400,6 +404,14 @@
       ctxJogo = ctx;
       segredoLocal = null;
       segredoRodada = 0;
+      if (offBroadcastTraco) { try { offBroadcastTraco(); } catch (_) { } offBroadcastTraco = null; }
+      if (window.LPCoreBroadcast) {
+        offBroadcastTraco = window.LPCoreBroadcast.ouvir("traco-live", dados => {
+          if (!dados || !Array.isArray(dados.tracos) || desenhando || !canvasEl) return;
+          tracosLocais = dados.tracos;
+          prepararCanvas(canvasEl, tracosLocais);
+        });
+      }
       await garantirSegredoDesenhista();
       render();
     },
@@ -409,6 +421,7 @@
     },
     desmontar() {
       limparTimerSync();
+      if (offBroadcastTraco) { try { offBroadcastTraco(); } catch (_) { } offBroadcastTraco = null; }
       desenhando = false;
       tracoAtual = null;
       canvasEl = null;
