@@ -22,6 +22,20 @@ Regras obrigatórias:
   "resposta": "Fala objetiva do Delegado em português do Brasil, sem emojis."
 }`;
 
+const SISTEMA_INTERROGAR = `Você está interpretando um suspeito sendo interrogado por um casal de investigadores em um jogo cooperativo de mistério ("Longe & Perto").
+
+Regras obrigatórias:
+- Fale em primeira pessoa, em português do Brasil natural, no personagem do suspeito indicado, sem emojis.
+- Resposta curta e dramática: 2 a 4 frases (máximo 460 caracteres), boa para ler em voz alta numa chamada.
+- NUNCA mencione que é uma IA, um jogo, campos internos ou banco de dados.
+- Comportamento segundo a verdade do caso (USO INTERNO):
+  - Se você for INOCENTE: mantenha seu álibi coerente com os documentos do caso, defenda-se com firmeza ou indignação natural e compartilhe no máximo pequenos detalhes de contexto sem inventar contradições falsas.
+  - Se você for CULPADO: tente sustentar sua versão e despistar, mas demonstre nervosismo, evasiva ou pequena inconsistência se os investigadores confrontarem você com a prova ou horário exato que derruba seu álibi — sem confessar de graça.
+- Responda SOMENTE com um objeto JSON válido, sem texto fora do JSON, exatamente nesta estrutura:
+{
+  "resposta": "Fala do suspeito em primeira pessoa, em português do Brasil, sem emojis."
+}`;
+
 const hojeBahia = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bahia" }).format(new Date());
 
@@ -100,7 +114,7 @@ function resumirContextoCaso(dados: Record<string, unknown>): string {
     .slice(0, 7500);
 }
 
-async function chamarMistral(promptUsuario: string): Promise<string | null> {
+async function chamarMistral(promptUsuario: string, promptSistema: string): Promise<string | null> {
   const chave = Deno.env.get("MISTRAL_API_KEY") ?? "";
   if (!chave) throw new Error("chave_ausente");
 
@@ -119,7 +133,7 @@ async function chamarMistral(promptUsuario: string): Promise<string | null> {
       body: JSON.stringify({
         model: modelo,
         messages: [
-          { role: "system", content: SISTEMA },
+          { role: "system", content: promptSistema },
           { role: "user", content: promptUsuario },
         ],
         response_format: { type: "json_object" },
@@ -174,9 +188,14 @@ Deno.serve(async (req) => {
 
   const salaCodigo = typeof entrada.sala_codigo === "string" ? entrada.sala_codigo.trim() : "";
   const casoId = typeof entrada.caso_id === "string" ? entrada.caso_id.trim() : "";
-  const modo = entrada.modo === "validar" ? "validar" : (entrada.modo === "dica" ? "dica" : "");
+  const modo = entrada.modo === "validar"
+    ? "validar"
+    : (entrada.modo === "dica" ? "dica" : (entrada.modo === "interrogar" ? "interrogar" : ""));
   const nivelDica = Math.max(1, Math.min(3, Math.round(Number(entrada.nivel_dica) || 1)));
   const mensagem = limparTexto(entrada.mensagem, 360);
+  const suspeitoId = limparTexto(entrada.suspeito_id, 60);
+  const suspeitoNome = limparTexto(entrada.suspeito_nome, 80);
+  const pergunta = limparTexto(entrada.pergunta, 320);
 
   if (!salaCodigo || salaCodigo.length > 30 || !casoId || casoId.length > 60 || !modo) {
     return new Response(
@@ -187,6 +206,12 @@ Deno.serve(async (req) => {
   if (modo === "validar" && mensagem.length < 4) {
     return new Response(
       JSON.stringify({ erro: "entrada", mensagem: "Escreva uma hipótese para o Delegado avaliar." }),
+      { status: 400, headers: h }
+    );
+  }
+  if (modo === "interrogar" && (!suspeitoNome || pergunta.length < 3)) {
+    return new Response(
+      JSON.stringify({ erro: "entrada", mensagem: "Escolha um suspeito e escreva uma pergunta." }),
       { status: 400, headers: h }
     );
   }
@@ -252,19 +277,39 @@ Deno.serve(async (req) => {
       ? resSegredo.data.dados
       : {}) as Record<string, unknown>;
 
-    const promptUsuario = [
-      `Caso: ${resCaso.data.titulo} (${resCaso.data.tema})`,
-      `Sinopse: ${resCaso.data.sinopse}`,
-      `Progresso do casal: travas abertas=${JSON.stringify(travasAbertas)}; suspeitos marcados=${suspeitosMarcados}`,
-      modo === "dica"
-        ? `Pedido: MODO DICA — NÍVEL ${nivelDica} de 3.`
-        : `Pedido: MODO VALIDAR HIPÓTESE.\nHipótese do casal: "${mensagem}"`,
-      resumirContextoCaso(dadosSegredo),
-    ].join("\n\n");
+    const histSuspeito = Array.isArray(entrada.historico_suspeito)
+      ? entrada.historico_suspeito
+          .slice(-6)
+          .map((item) => {
+            const o = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+            return `Pergunta: ${limparTexto(o.pergunta, 160)} | Resposta: ${limparTexto(o.resposta, 220)}`;
+          })
+          .join("\n")
+      : "";
+
+    const promptSistema = modo === "interrogar" ? SISTEMA_INTERROGAR : SISTEMA;
+    const promptUsuario = modo === "interrogar"
+      ? [
+          `Caso: ${resCaso.data.titulo} (${resCaso.data.tema})`,
+          `Sinopse: ${resCaso.data.sinopse}`,
+          `Você é o suspeito: ${suspeitoNome}${suspeitoId ? ` (id interno: ${suspeitoId})` : ""}.`,
+          histSuspeito ? `Perguntas anteriores feitas a você neste interrogatório:\n${histSuspeito}` : "",
+          `Pergunta atual dos investigadores: "${pergunta}"`,
+          resumirContextoCaso(dadosSegredo),
+        ].filter(Boolean).join("\n\n")
+      : [
+          `Caso: ${resCaso.data.titulo} (${resCaso.data.tema})`,
+          `Sinopse: ${resCaso.data.sinopse}`,
+          `Progresso do casal: travas abertas=${JSON.stringify(travasAbertas)}; suspeitos marcados=${suspeitosMarcados}`,
+          modo === "dica"
+            ? `Pedido: MODO DICA — NÍVEL ${nivelDica} de 3.`
+            : `Pedido: MODO VALIDAR HIPÓTESE.\nHipótese do casal: "${mensagem}"`,
+          resumirContextoCaso(dadosSegredo),
+        ].join("\n\n");
 
     let resposta: string | null = null;
     for (let tentativa = 0; tentativa < 2 && !resposta; tentativa++) {
-      resposta = await chamarMistral(promptUsuario);
+      resposta = await chamarMistral(promptUsuario, promptSistema);
     }
 
     if (!resposta) {
