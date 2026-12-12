@@ -1886,4 +1886,18 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-uv-oculto{opacity:0; transition:opacity .2s ease}
 .inv-pericia-uv .inv-uv-oculto,.inv-pericia-uv .inv-uv-vestigio{position:relative; z-index:4; opacity:1; padding:1px 4px; border-radius:var(--r-p); background:var(--acc-soft); border:1px solid var(--acc); color:var(--ink); font-weight:500}
 .inv-btn-pericia[aria-pressed="true"]{background:var(--acc-soft); border-color:var(--acc); color:var(--ink)}
+.inv-inter-contador{margin:0; font-size:var(--t-rotulo); font-weight:500; color:var(--acc); font-variant-numeric:tabular-nums}
+.inv-inter-suspeitos{display:flex; flex-wrap:wrap; gap:6px}
+.inv-inter-chip{min-height:30px; padding:4px 10px; font-size:var(--t-rotulo)}
+.inv-btn-interrogar{width:auto; display:inline-flex; align-items:center; gap:var(--esp-2); min-height:36px; padding:6px 12px}
+.inv-teoria-card{border-color:var(--acc)}
+.inv-teoria-comp{display:grid; grid-template-columns:1fr; gap:var(--esp-2)}
+.inv-teoria-box{display:flex; flex-direction:column; gap:4px; padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2)}
+.inv-teoria-quem{font-size:var(--t-rotulo); text-transform:uppercase; letter-spacing:.06em; color:var(--muted)}
+.inv-teoria-linha{margin:0; font-size:var(--t-sec); color:var(--ink)}
+.inv-teoria-status{margin:0; font-size:var(--t-sec); font-weight:500}
+.inv-teoria-status.ok{color:var(--ok)}
+.inv-teoria-status.div{color:var(--desafio)}
+.inv-teoria-debate{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--esp-2); padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--desafio); background:var(--acc-soft)}
+.inv-teoria-timer{font-family:var(--f-serif); font-size:var(--t-h2); font-weight:500; color:var(--ink); font-variant-numeric:tabular-nums}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}

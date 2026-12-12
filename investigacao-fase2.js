@@ -23,6 +23,11 @@
   let destinoEtiqueta = null;
   let fioEditando = null;
   let ultimoBroadcast = 0;
+  let dlgInterrogatorioEl = null;
+  let interrogando = false;
+  let suspeitoInterrogadoId = null;
+  let teoriaEstado = { carregado: false, status: [], reveladas: null, debateFim: 0 };
+  let timerDebateId = null;
 
   const STATUS_SUSPEITO = [
     { id: "neutro", label: "Em análise" },
@@ -114,6 +119,10 @@
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    if (timerDebateId) {
+      clearInterval(timerDebateId);
+      timerDebateId = null;
+    }
   }
 
   async function desconectar() {
@@ -132,6 +141,8 @@
     salaAtiva = null;
     casoAtivo = null;
     estadoExtra = normalizarExtra(null);
+    teoriaEstado = { carregado: false, status: [], reveladas: null, debateFim: 0 };
+    suspeitoInterrogadoId = null;
   }
 
   async function conectarCaso(salaCodigo, casoId) {
@@ -172,6 +183,11 @@
           quadroAtivo.fioRemoto = null;
           acordarFisica();
         })
+        .on("broadcast", { event: "teoria-update" }, () => {
+          carregarStatusTeorias().then(() => {
+            if (typeof cfg.renderizar === "function") cfg.renderizar();
+          });
+        })
         .on(
           "postgres_changes",
           {
@@ -184,6 +200,7 @@
             const row = payload && (payload.new || payload.old);
             if (!row || row.caso_id !== casoAtivo) return;
             estadoExtra = payload.eventType === "DELETE" ? normalizarExtra(null) : normalizarExtra(row);
+            if (dlgInterrogatorioEl && dlgInterrogatorioEl.open) renderizarConteudoInterrogatorio();
             if (typeof cfg.aoAtualizarFase2 === "function") cfg.aoAtualizarFase2();
           }
         )
@@ -1343,6 +1360,428 @@
     acoes.appendChild(btn);
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 4.1 — Interrogatório ao Vivo com os Suspeitos (limite 5 perguntas)
+  // ---------------------------------------------------------------------------
+  function garantirDialogInterrogatorio() {
+    if (dlgInterrogatorioEl && document.body.contains(dlgInterrogatorioEl)) return dlgInterrogatorioEl;
+    let dlg = document.getElementById("dlgInvInterrogatorio");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "dlgInvInterrogatorio";
+      dlg.className = "dlg inv-dlg-delegado";
+      dlg.setAttribute("aria-labelledby", "invInterrogatorioTitulo");
+      document.body.appendChild(dlg);
+    }
+    dlgInterrogatorioEl = dlg;
+    return dlg;
+  }
+
+  async function enviarPerguntaInterrogatorio(suspeito, perguntaTxt) {
+    if (interrogando || !suspeito) return;
+    const sb = getSb();
+    if (!sb || !salaAtiva || !casoAtivo) return;
+    const permitidoIa = typeof cfg.permitidoIa === "function" ? !!cfg.permitidoIa() : true;
+    if (!permitidoIa) {
+      avisar("Ative 'Ideias da IA' nas Configurações da sala para interrogar suspeitos.");
+      return;
+    }
+
+    const ir = estadoExtra.interrogatorio || { perguntas_usadas: 0, limite: 5, historico: [] };
+    const limite = Number(ir.limite || 5) || 5;
+    const usadas = Number(ir.perguntas_usadas || 0) || 0;
+    if (usadas >= limite) {
+      avisar("Vocês já usaram todas as 5 perguntas do interrogatório neste caso.");
+      return;
+    }
+
+    const pergunta = String(perguntaTxt || "").trim().slice(0, 320);
+    if (pergunta.length < 3) {
+      avisar("Escreva uma pergunta para o suspeito.");
+      return;
+    }
+
+    interrogando = true;
+    renderizarConteudoInterrogatorio();
+
+    try {
+      const histSuspeito = (Array.isArray(ir.historico) ? ir.historico : [])
+        .filter(h => h.suspeito_id === suspeito.id)
+        .slice(-5)
+        .map(h => ({ pergunta: h.pergunta, resposta: h.resposta }));
+
+      const { data, error } = await sb.functions.invoke("delegado-investigacao", {
+        body: {
+          sala_codigo: salaAtiva,
+          caso_id: casoAtivo,
+          modo: "interrogar",
+          suspeito_id: suspeito.id,
+          suspeito_nome: suspeito.nome,
+          pergunta,
+          historico_suspeito: histSuspeito
+        }
+      });
+
+      let respostaTexto = "";
+      if (error) {
+        let msg = "O suspeito recusou-se a responder agora. Tente novamente em instantes.";
+        try {
+          if (error.context && typeof error.context.json === "function") {
+            const bErr = await error.context.json();
+            if (bErr && bErr.mensagem) msg = bErr.mensagem;
+          }
+        } catch (_) { }
+        avisar(msg);
+        return;
+      }
+
+      respostaTexto = (data && typeof data.resposta === "string" && data.resposta.trim())
+        ? data.resposta.trim()
+        : "Prefiro não comentar isso agora.";
+
+      const novoHist = (Array.isArray(ir.historico) ? ir.historico : []).concat({
+        id: "iq-" + Date.now().toString(36),
+        suspeito_id: suspeito.id,
+        suspeito_nome: suspeito.nome,
+        autor: getEu(),
+        pergunta,
+        resposta: respostaTexto,
+        criado_em: new Date().toISOString()
+      });
+
+      await salvarExtra({
+        interrogatorio: {
+          perguntas_usadas: Math.min(limite, usadas + 1),
+          limite,
+          historico: novoHist
+        }
+      });
+    } catch (_) {
+      avisar("Falha de conexão durante o interrogatório.");
+    } finally {
+      interrogando = false;
+      renderizarConteudoInterrogatorio();
+    }
+  }
+
+  function renderizarConteudoInterrogatorio() {
+    const dlg = garantirDialogInterrogatorio();
+    dlg.textContent = "";
+
+    const dossie = typeof cfg.getDossie === "function" ? cfg.getDossie() : null;
+    const suspeitos = (dossie && Array.isArray(dossie.suspeitos)) ? dossie.suspeitos : [];
+    if (!suspeitoInterrogadoId && suspeitos.length) {
+      suspeitoInterrogadoId = suspeitos[0].id;
+    }
+    const suspAtual = suspeitos.find(s => s.id === suspeitoInterrogadoId) || suspeitos[0] || null;
+
+    const ir = estadoExtra.interrogatorio || { perguntas_usadas: 0, limite: 5, historico: [] };
+    const limite = Number(ir.limite || 5) || 5;
+    const usadas = Number(ir.perguntas_usadas || 0) || 0;
+    const restantes = Math.max(0, limite - usadas);
+    const permitidoIa = typeof cfg.permitidoIa === "function" ? !!cfg.permitidoIa() : true;
+
+    const topo = el("div", "inv-leitor-topo");
+    const titWrap = el("div", "inv-del-topo-tit");
+    titWrap.appendChild(icone("users", 18));
+    const h = el("h3", "inv-doc-box-titulo", "Interrogatório ao vivo");
+    h.id = "invInterrogatorioTitulo";
+    titWrap.appendChild(h);
+    const btnFechar = el("button", "linkbtn", "Fechar");
+    btnFechar.type = "button";
+    btnFechar.addEventListener("click", () => dlg.close());
+    topo.append(titWrap, btnFechar);
+    dlg.appendChild(topo);
+
+    dlg.appendChild(el("p", "inv-inter-contador", `Perguntas restantes: ${restantes} de ${limite}`));
+
+    // Seletor de suspeitos
+    const selWrap = el("div", "inv-inter-suspeitos");
+    suspeitos.forEach(s => {
+      const b = el("button", "inv-chip inv-inter-chip");
+      b.type = "button";
+      b.setAttribute("aria-pressed", suspAtual && suspAtual.id === s.id ? "true" : "false");
+      b.appendChild(el("span", "", s.nome));
+      b.addEventListener("click", () => {
+        suspeitoInterrogadoId = s.id;
+        renderizarConteudoInterrogatorio();
+      });
+      selWrap.appendChild(b);
+    });
+    dlg.appendChild(selWrap);
+
+    if (!permitidoIa) {
+      dlg.appendChild(el("p", "inv-sub", "Ative 'Ideias da IA' nas Configurações da sala para usar o interrogatório."));
+    }
+
+    // Histórico do interrogatório
+    const lista = el("div", "inv-del-lista");
+    const hist = Array.isArray(ir.historico) ? ir.historico : [];
+    const filtrado = suspAtual ? hist.filter(m => m.suspeito_id === suspAtual.id) : hist;
+
+    if (!filtrado.length) {
+      const vazio = el("div", "inv-del-msg delegado");
+      vazio.appendChild(el("strong", "inv-del-autor", suspAtual ? suspAtual.nome : "Sala de interrogatório"));
+      vazio.appendChild(el("p", "inv-del-txt", "Nenhuma pergunta feita a este suspeito ainda. Confronte horários, álibis ou provas específicas."));
+      lista.appendChild(vazio);
+    } else {
+      filtrado.forEach(m => {
+        const boxP = el("div", "inv-del-msg jogador");
+        boxP.appendChild(el("strong", "inv-del-autor", getNomeDe(typeof m.autor === "number" ? m.autor : 0)));
+        boxP.appendChild(el("p", "inv-del-txt", m.pergunta || ""));
+        lista.appendChild(boxP);
+
+        const boxR = el("div", "inv-del-msg delegado");
+        boxR.appendChild(el("strong", "inv-del-autor", m.suspeito_nome || "Suspeito"));
+        boxR.appendChild(el("p", "inv-del-txt", m.resposta || ""));
+        lista.appendChild(boxR);
+      });
+    }
+
+    if (interrogando && suspAtual) {
+      const load = el("div", "inv-del-msg delegado inv-del-loading");
+      load.appendChild(el("strong", "inv-del-autor", suspAtual.nome));
+      load.appendChild(el("p", "inv-del-txt", "Pensando na resposta..."));
+      lista.appendChild(load);
+    }
+    dlg.appendChild(lista);
+
+    const form = el("form", "inv-del-form");
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.maxLength = 300;
+    inp.placeholder = restantes > 0 ? "Pergunte ao suspeito..." : "Limite de 5 perguntas atingido";
+    inp.setAttribute("aria-label", "Pergunta para o suspeito");
+    inp.disabled = !permitidoIa || interrogando || restantes <= 0 || !suspAtual;
+    const btnEnv = el("button", "primary inv-del-env", "Perguntar");
+    btnEnv.type = "submit";
+    btnEnv.disabled = !permitidoIa || interrogando || restantes <= 0 || !suspAtual;
+    form.append(inp, btnEnv);
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const txt = inp.value.trim();
+      if (!txt || !suspAtual) return;
+      inp.value = "";
+      await enviarPerguntaInterrogatorio(suspAtual, txt);
+    });
+    dlg.appendChild(form);
+
+    requestAnimationFrame(() => { lista.scrollTop = lista.scrollHeight; });
+  }
+
+  function abrirInterrogatorio(suspeitoId) {
+    if (suspeitoId) suspeitoInterrogadoId = suspeitoId;
+    const dlg = garantirDialogInterrogatorio();
+    renderizarConteudoInterrogatorio();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function criarBotaoInterrogar(suspeitoId, compacto) {
+    const btn = el("button", compacto ? "secondary inv-btn-delegado" : "secondary inv-btn-interrogar");
+    btn.type = "button";
+    btn.append(icone("users", 16), el("span", "", "Interrogar"));
+    btn.addEventListener("click", () => abrirInterrogatorio(suspeitoId || null));
+    return btn;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fase 4.2 — Teoria às Cegas antes da Acusação Final (sigilo via RPC)
+  // ---------------------------------------------------------------------------
+  async function carregarStatusTeorias() {
+    const sb = getSb();
+    if (!sb || !salaAtiva || !casoAtivo) return;
+    try {
+      const { data, error } = await sb.rpc("inv_status_teorias", {
+        p_sala_codigo: salaAtiva,
+        p_caso_id: casoAtivo
+      });
+      if (error || !Array.isArray(data)) return;
+      teoriaEstado.carregado = true;
+      teoriaEstado.status = data;
+      const ambos = data.length >= 2;
+      if (ambos && !teoriaEstado.reveladas) {
+        const rev = await sb.rpc("inv_revelar_teorias", {
+          p_sala_codigo: salaAtiva,
+          p_caso_id: casoAtivo
+        });
+        if (rev.data && rev.data.ok && Array.isArray(rev.data.teorias)) {
+          teoriaEstado.reveladas = rev.data.teorias;
+        }
+      } else if (!ambos) {
+        teoriaEstado.reveladas = null;
+        teoriaEstado.debateFim = 0;
+      }
+    } catch (_) { }
+  }
+
+  function formatarTimerDebate(seg) {
+    const s = Math.max(0, Math.ceil(seg));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, "0")}`;
+  }
+
+  function renderizarTeoriaAsCegas(raiz, opcoes) {
+    if (!raiz) return;
+    const dossie = (opcoes && opcoes.dossie) || (typeof cfg.getDossie === "function" ? cfg.getDossie() : null);
+    const partida = (opcoes && opcoes.partida) || (typeof cfg.getPartida === "function" ? cfg.getPartida() : null);
+    const onIrAcusacao = opcoes && opcoes.onIrAcusacao;
+    const suspeitos = (dossie && Array.isArray(dossie.suspeitos)) ? dossie.suspeitos : [];
+    const suspMap = new Map(suspeitos.map(s => [s.id, s.nome]));
+
+    if (!teoriaEstado.carregado) {
+      carregarStatusTeorias().then(() => {
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+    }
+
+    const card = el("div", "inv-card inv-teoria-card");
+    card.appendChild(el("h3", "inv-caso-titulo", "Comparar teorias antes de acusar"));
+    card.appendChild(el("p", "inv-sub", "Cada um registra seu palpite em segredo. As teorias só aparecem quando os dois confirmarem."));
+
+    const euStr = String(getEu());
+    const euEnviei = teoriaEstado.status.some(s => String(s.jogador) === euStr);
+    const outroStr = String(1 - getEu());
+    const outroEnviou = teoriaEstado.status.some(s => String(s.jogador) === outroStr);
+
+    if (Array.isArray(teoriaEstado.reveladas) && teoriaEstado.reveladas.length >= 2) {
+      const t0 = teoriaEstado.reveladas[0];
+      const t1 = teoriaEstado.reveladas[1];
+      const concordam = t0 && t1 && t0.teoria && t1.teoria && t0.teoria.suspeito_id === t1.teoria.suspeito_id;
+
+      const grid = el("div", "inv-teoria-comp");
+      teoriaEstado.reveladas.forEach(item => {
+        const box = el("div", "inv-teoria-box");
+        const jIdx = Number(item.jogador || 0);
+        const t = item.teoria || {};
+        box.appendChild(el("strong", "inv-teoria-quem", getNomeDe(jIdx)));
+        box.appendChild(el("p", "inv-teoria-linha", `Suspeito: ${suspMap.get(t.suspeito_id) || t.suspeito_id || "-"}`));
+        if (t.motivo) box.appendChild(el("p", "inv-teoria-linha", `Motivo: ${t.motivo}`));
+        if (t.prova) box.appendChild(el("p", "inv-teoria-linha", `Prova: ${t.prova}`));
+        grid.appendChild(box);
+      });
+      card.appendChild(grid);
+
+      if (concordam) {
+        card.appendChild(el("p", "inv-teoria-status ok", "Vocês concordam no suspeito! Prontos para a acusação oficial."));
+        if (typeof onIrAcusacao === "function") {
+          const btnAc = el("button", "primary", "Seguir para acusação oficial");
+          btnAc.type = "button";
+          btnAc.addEventListener("click", onIrAcusacao);
+          card.appendChild(btnAc);
+        }
+      } else {
+        if (!teoriaEstado.debateFim) {
+          teoriaEstado.debateFim = Date.now() + 120000;
+        }
+        const boxDeb = el("div", "inv-teoria-debate");
+        boxDeb.appendChild(el("p", "inv-teoria-status div", "Teorias diferentes — 2 minutos de debate na chamada!"));
+        const timerEl = el("span", "inv-teoria-timer", formatarTimerDebate((teoriaEstado.debateFim - Date.now()) / 1000));
+        boxDeb.appendChild(timerEl);
+        card.appendChild(boxDeb);
+
+        if (timerDebateId) clearInterval(timerDebateId);
+        timerDebateId = setInterval(() => {
+          const rest = (teoriaEstado.debateFim - Date.now()) / 1000;
+          timerEl.textContent = rest > 0 ? formatarTimerDebate(rest) : "Tempo esgotado";
+          if (rest <= 0) {
+            clearInterval(timerDebateId);
+            timerDebateId = null;
+          }
+        }, 500);
+
+        const rowB = el("div", "inv-q-fio-btns");
+        const bRefazer = el("button", "secondary", "Refazer teorias");
+        bRefazer.type = "button";
+        bRefazer.addEventListener("click", async () => {
+          const sb = getSb();
+          if (!sb) return;
+          await sb.rpc("inv_limpar_teorias", { p_sala_codigo: salaAtiva, p_caso_id: casoAtivo });
+          teoriaEstado = { carregado: true, status: [], reveladas: null, debateFim: 0 };
+          enviarBroadcast("teoria-update", {});
+          if (typeof cfg.renderizar === "function") cfg.renderizar();
+        });
+        rowB.appendChild(bRefazer);
+        if (typeof onIrAcusacao === "function") {
+          const bIr = el("button", "primary", "Ir para acusação");
+          bIr.type = "button";
+          bIr.addEventListener("click", onIrAcusacao);
+          rowB.appendChild(bIr);
+        }
+        card.appendChild(rowB);
+      }
+    } else if (euEnviei && !outroEnviou && !(partida && partida.um_celular)) {
+      card.appendChild(el("p", "inv-grifo-dica", `Sua teoria está salva. Aguardando ${getNomeDe(1 - getEu())} enviar...`));
+      const bAt = el("button", "secondary", "Atualizar status");
+      bAt.type = "button";
+      bAt.addEventListener("click", async () => {
+        await carregarStatusTeorias();
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      card.appendChild(bAt);
+    } else {
+      const jogadorAlvo = (partida && partida.um_celular && euEnviei && !outroEnviou) ? outroStr : euStr;
+      if (partida && partida.um_celular && euEnviei && !outroEnviou) {
+        card.appendChild(el("p", "inv-grifo-dica", `Teoria de ${getNomeDe(getEu())} salva. Agora passe para ${getNomeDe(1 - getEu())} preencher.`));
+      }
+
+      const form = el("form", "inv-form");
+      const sel = document.createElement("select");
+      sel.required = true;
+      sel.setAttribute("aria-label", "Suspeito da teoria");
+      const op0 = document.createElement("option");
+      op0.value = "";
+      op0.textContent = "Quem é o culpado?";
+      sel.appendChild(op0);
+      suspeitos.forEach(s => {
+        const o = document.createElement("option");
+        o.value = s.id;
+        o.textContent = s.nome;
+        sel.appendChild(o);
+      });
+
+      const inpMot = document.createElement("input");
+      inpMot.type = "text";
+      inpMot.maxLength = 120;
+      inpMot.placeholder = "Motivo principal (opcional)";
+      inpMot.setAttribute("aria-label", "Motivo da teoria");
+
+      const inpPrv = document.createElement("input");
+      inpPrv.type = "text";
+      inpPrv.maxLength = 120;
+      inpPrv.placeholder = "Prova decisiva (opcional)";
+      inpPrv.setAttribute("aria-label", "Prova decisiva");
+
+      const btnSav = el("button", "secondary", "Salvar teoria em segredo");
+      btnSav.type = "submit";
+      form.append(sel, inpMot, inpPrv, btnSav);
+      form.addEventListener("submit", async ev => {
+        ev.preventDefault();
+        if (!sel.value) { avisar("Escolha um suspeito."); return; }
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.rpc("inv_enviar_teoria", {
+          p_sala_codigo: salaAtiva,
+          p_caso_id: casoAtivo,
+          p_jogador: jogadorAlvo,
+          p_teoria: {
+            suspeito_id: sel.value,
+            motivo: inpMot.value.trim(),
+            prova: inpPrv.value.trim()
+          }
+        });
+        if (error) { avisar(error.message || "Erro ao salvar teoria."); return; }
+        avisar("Teoria salva em segredo.");
+        enviarBroadcast("teoria-update", {});
+        await carregarStatusTeorias();
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      card.appendChild(form);
+    }
+
+    raiz.appendChild(card);
+  }
+
   window.InvFase2 = {
     configurar(opcoes) {
       cfg = { ...cfg, ...(opcoes || {}) };
@@ -1353,6 +1792,9 @@
     salvarExtra,
     renderizarQuadroVivo,
     renderizarLinhaTempo,
-    anexarModoPericia
+    anexarModoPericia,
+    abrirInterrogatorio,
+    criarBotaoInterrogar,
+    renderizarTeoriaAsCegas
   };
 })();
