@@ -1476,7 +1476,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-faixa-aviso{display:flex; align-items:center; justify-content:space-between; gap:var(--esp-2); padding:10px 12px; border-radius:var(--r-b); background:var(--acc-soft); border:1px solid var(--acc); font-size:var(--t-sec); color:var(--ink)}
 
 /* Abas do caso */
-.inv-abas{display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; background:var(--s1); border:1px solid var(--line); border-radius:var(--r-c); padding:4px}
+.inv-abas{display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:4px; background:var(--s1); border:1px solid var(--line); border-radius:var(--r-c); padding:4px}
 .inv-aba-btn{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:8px 4px; border:0; border-radius:var(--r-b); background:transparent; color:var(--muted); font-size:var(--t-rotulo); cursor:pointer}
 .inv-aba-btn[aria-selected="true"]{background:var(--acc-soft); color:var(--ink); font-weight:500}
 

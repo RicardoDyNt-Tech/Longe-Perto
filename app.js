@@ -65,7 +65,7 @@
   // Ícones do sistema (Lucide / Marca)
   const ICONES_CONHECIDOS = new Set([
     "marca", "ponto-neutro", "alarm-clock", "angry", "arrow-down", "arrow-left", "arrow-up", "arrow-up-right", "baby", "ban", "bath",
-    "highlighter", "link-2", "message-square",
+    "highlighter", "link-2", "message-square", "alert-triangle", "folder-check", "maximize-2", "crosshair",
     "battery-low", "bed", "book-open", "bot", "briefcase", "cake", "calendar", "calendar-heart", "camera", "check",
     "chevron-left", "chevron-right", "clapperboard", "cloud-moon", "cloud-sun", "coffee", "crown", "dices", "door-open",
     "drama", "droplets", "eye", "eye-off", "feather", "film", "flame", "flask-conical", "flower-2", "frame", "frown",
@@ -10354,7 +10354,8 @@
       await Promise.all([
         invCarregarEstadoCaso(),
         invCarregarAudiosCaso(caso.id),
-        window.InvImersao ? window.InvImersao.conectarCaso(codigo, caso.id) : Promise.resolve()
+        window.InvImersao ? window.InvImersao.conectarCaso(codigo, caso.id) : Promise.resolve(),
+        window.InvFase2 ? window.InvFase2.conectarCaso(codigo, caso.id) : Promise.resolve()
       ]);
       invRender();
     } finally {
@@ -10476,7 +10477,12 @@
 
   function invRenderPrateleira(raiz) {
     const cab = el("div", "inv-cab");
-    cab.appendChild(el("h2", "inv-titulo", "Investigação"));
+    const cabLinha = el("div", "inv-cab-linha");
+    cabLinha.appendChild(el("h2", "inv-titulo", "Investigação"));
+    if (window.InvFase2) {
+      cabLinha.appendChild(window.InvFase2.criarBotaoArquivoCasal(invCasos, invPartidas));
+    }
+    cab.appendChild(cabLinha);
     cab.appendChild(el("p", "inv-sub", "Cada um abre seu envelope no celular e vocês cruzam as pistas pela conversa."));
     raiz.appendChild(cab);
 
@@ -10781,7 +10787,13 @@
         btnCelCab.addEventListener("click", () => window.InvImersao.abrirCelularSuspeito({ trava: travaCel || null }));
         cabAcoes.appendChild(btnCelCab);
       }
+      if (window.InvFase2) {
+        cabAcoes.appendChild(window.InvFase2.criarBotaoInterrogar(null, true));
+      }
       cabAcoes.appendChild(window.InvImersao.criarBotaoDelegado());
+      if (window.InvFase2) {
+        cabAcoes.appendChild(window.InvFase2.criarControlesSom(c.tema));
+      }
       cabLinha.appendChild(cabAcoes);
     }
     cab.appendChild(cabLinha);
@@ -10827,6 +10839,7 @@
       ["dossie", "folder", "Dossiê"],
       ["suspeitos", "users", "Suspeitos"],
       ["quadro", "pin", "Quadro"],
+      ["linha", "clock", "Linha"],
       ["caso", "scale", "Caso"]
     ].forEach(([id, ic, rot]) => {
       const b = el("button", "inv-aba-btn");
@@ -10843,6 +10856,7 @@
     if (invAba === "dossie") invRenderAbaDossie(raiz, p);
     else if (invAba === "suspeitos") invRenderAbaSuspeitos(raiz, p);
     else if (invAba === "quadro") invRenderAbaQuadro(raiz, p);
+    else if (invAba === "linha" && window.InvFase2) window.InvFase2.renderizarLinhaTempo(raiz, { dossie: invDossie });
     else invRenderAbaCaso(raiz, p);
   }
 
@@ -10877,6 +10891,9 @@
       }
     }
     raiz.appendChild(box);
+    if (window.InvFase2) {
+      window.InvFase2.renderizarCartaoDossie(raiz, p, c);
+    }
   }
 
   function invRenderAbaDossie(raiz, p) {
@@ -11072,6 +11089,10 @@
     dlg.appendChild(acoes);
     if (window.InvImersao) {
       window.InvImersao.prepararDocumentoAberto(dlg, corpo, acoes, doc);
+    }
+    if (window.InvFase2) {
+      window.InvFase2.anexarModoPericia(corpo, acoes, doc);
+      window.InvFase2.tocarSom("papel");
     }
     dlg.onclose = () => {
       if (window.InvImersao) window.InvImersao.aoFecharDocumento();
@@ -11319,6 +11340,9 @@
         rowM.appendChild(b);
       });
       card.appendChild(rowM);
+      if (window.InvFase2) {
+        card.appendChild(window.InvFase2.criarBotaoInterrogar(s.id, false));
+      }
 
       const notasSusp = invNotas.filter(n => n.suspeito === s.id);
       if (notasSusp.length) {
@@ -11334,7 +11358,13 @@
   }
 
   function invRenderAbaQuadro(raiz) {
-    if (window.InvImersao) {
+    if (window.InvFase2) {
+      window.InvFase2.renderizarQuadroVivo(raiz, {
+        dossie: invDossie,
+        partida: invPartidaAtual,
+        notas: invNotas
+      });
+    } else if (window.InvImersao) {
       window.InvImersao.renderizarQuadroVisual(raiz, {
         dossie: invDossie,
         partida: invPartidaAtual,
@@ -11515,6 +11545,13 @@
     raiz.appendChild(boxProg);
 
     // Acusação pendente
+    if (window.InvFase2 && p.estado === "investigando") {
+      window.InvFase2.renderizarTeoriaAsCegas(raiz, {
+        dossie: invDossie,
+        partida: p,
+        onIrAcusacao: invAbrirModalAcusacao
+      });
+    }
     if (p.estado === "acusacao" && p.proposta) {
       const boxAc = el("div", "inv-card inv-card-destaque");
       const propPor = p.proposta.por;
@@ -11708,6 +11745,9 @@
       box.appendChild(el("p", "inv-doc-texto", r.solucao.resumo));
     }
     raiz.appendChild(box);
+    if (window.InvFase2) {
+      window.InvFase2.renderizarCartaoDossie(raiz, p, c);
+    }
 
     if (r.solucao && Array.isArray(r.solucao.linha_do_tempo) && r.solucao.linha_do_tempo.length) {
       const boxTl = el("div", "inv-card");
@@ -11828,6 +11868,7 @@
     $("invVoltar").addEventListener("click", () => {
       if (invCasoAtual) {
         if (window.InvImersao) window.InvImersao.desconectar();
+        if (window.InvFase2) window.InvFase2.desconectar();
         invPararAudio();
         invCasoAtual = null;
         invPartidaAtual = null;
@@ -11856,6 +11897,24 @@
       recarregarEstado: () => invCarregarEstadoCaso(),
       renderizar: () => { if (vista === "vInvestigacao") invRender(); },
       aoAtualizarImersao: () => { if (vista === "vInvestigacao" && invCasoAtual && invAba === "quadro") invRender(); }
+    });
+  }
+
+  if (window.InvFase2) {
+    window.InvFase2.configurar({
+      getSb: () => sb,
+      getSala: () => codigo,
+      getCaso: () => invCasoAtual,
+      getPartida: () => invPartidaAtual,
+      getDossie: () => invDossie,
+      getEu: () => eu,
+      getNomeDe: idx => nomeDe(idx),
+      icone: (nome, tam, cls) => invIcone(nome, tam, cls),
+      aviso,
+      permitidoIa: () => permitido("ia"),
+      renderizar: () => { if (vista === "vInvestigacao") invRender(); },
+      aoAtualizarFase2: () => { if (vista === "vInvestigacao" && invCasoAtual && (invAba === "linha" || invAba === "caso" || invAba === "quadro")) invRender(); },
+      tocarSom: tipo => window.InvFase2.tocarSom(tipo)
     });
   }
 

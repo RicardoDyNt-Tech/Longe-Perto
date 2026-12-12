@@ -417,6 +417,9 @@
   }
 
   function animarAberturaLacre(dlg, onFim) {
+    if (window.InvFase2 && typeof window.InvFase2.tocarSom === "function") {
+      window.InvFase2.tocarSom("lacre");
+    }
     if (!dlg) {
       if (typeof onFim === "function") onFim();
       return;
@@ -1170,6 +1173,9 @@
           const b = el("button", "inv-tecla", k);
           b.type = "button";
           b.addEventListener("click", () => {
+            if (window.InvFase2 && typeof window.InvFase2.tocarSom === "function") {
+              window.InvFase2.tocarSom("pin");
+            }
             if (k === "Limpar") pinValor = "";
             else if (k === "Apagar") pinValor = pinValor.slice(0, -1);
             else if (pinValor.length < 12) pinValor += k;
