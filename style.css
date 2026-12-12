@@ -1794,6 +1794,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-q-fios-lista{display:flex; flex-direction:column; gap:6px}
 .inv-q-fio-item{display:flex; align-items:center; justify-content:space-between; gap:var(--esp-2); padding:8px 10px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s1)}
 .inv-q-fio-txt{display:flex; flex-direction:column; gap:2px; min-width:0; font-size:var(--t-sec); color:var(--ink)}
+.inv-cab-acoes{display:flex; align-items:center; flex-wrap:wrap; gap:var(--esp-2)}
 .inv-btn-delegado{width:auto; min-height:34px; padding:6px 12px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap}
 .inv-dlg-delegado{width:min(480px, calc(100vw - 24px)); max-height:85vh; display:flex; flex-direction:column; gap:var(--esp-3)}
 .inv-dlg-delegado:not([open]){display:none}

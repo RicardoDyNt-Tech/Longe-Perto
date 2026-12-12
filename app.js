@@ -65,6 +65,7 @@
   // Ícones do sistema (Lucide / Marca)
   const ICONES_CONHECIDOS = new Set([
     "marca", "ponto-neutro", "alarm-clock", "angry", "arrow-down", "arrow-left", "arrow-up", "arrow-up-right", "baby", "ban", "bath",
+    "highlighter", "link-2", "message-square",
     "battery-low", "bed", "book-open", "bot", "briefcase", "cake", "calendar", "calendar-heart", "camera", "check",
     "chevron-left", "chevron-right", "clapperboard", "cloud-moon", "cloud-sun", "coffee", "crown", "dices", "door-open",
     "drama", "droplets", "eye", "eye-off", "feather", "film", "flame", "flask-conical", "flower-2", "frame", "frown",
@@ -10350,7 +10351,11 @@
       invRelatorio = null;
       invDossie = null;
       invTravasConhecidas = new Set((partida && partida.travas_abertas) || []);
-      await Promise.all([invCarregarEstadoCaso(), invCarregarAudiosCaso(caso.id)]);
+      await Promise.all([
+        invCarregarEstadoCaso(),
+        invCarregarAudiosCaso(caso.id),
+        window.InvImersao ? window.InvImersao.conectarCaso(codigo, caso.id) : Promise.resolve()
+      ]);
       invRender();
     } finally {
       invCarregando = false;
@@ -10765,6 +10770,20 @@
     const cabLinha = el("div", "inv-cab-linha");
     cabLinha.appendChild(el("h2", "inv-titulo", c.titulo));
     if (p.um_celular) cabLinha.appendChild(el("span", "inv-status-pill", "Um celular"));
+    if (window.InvImersao && (p.estado === "investigando" || p.estado === "acusacao")) {
+      const cabAcoes = el("div", "inv-cab-acoes");
+      const docsDig = ((invDossie && invDossie.docs) || []).some(d => window.InvImersao.ehDocumentoDigital(d));
+      const travaCel = ((invDossie && invDossie.travas) || []).find(t => !t.aberta && window.InvImersao.ehTravaCelular(t));
+      if (docsDig || travaCel) {
+        const btnCelCab = el("button", "secondary inv-btn-delegado");
+        btnCelCab.type = "button";
+        btnCelCab.append(invIcone("smartphone", 16), el("span", "", "Celular"));
+        btnCelCab.addEventListener("click", () => window.InvImersao.abrirCelularSuspeito({ trava: travaCel || null }));
+        cabAcoes.appendChild(btnCelCab);
+      }
+      cabAcoes.appendChild(window.InvImersao.criarBotaoDelegado());
+      cabLinha.appendChild(cabAcoes);
+    }
     cab.appendChild(cabLinha);
     cab.appendChild(el("p", "inv-sub", c.sinopse));
     raiz.appendChild(cab);
@@ -10898,19 +10917,30 @@
       const grp = el("div", "inv-grupo");
       grp.appendChild(el("p", "inv-grupo-titulo", "Provas trancadas e objetivos"));
       travasPendentes.forEach(t => {
-        const item = el("button", "inv-doc-item");
-        item.type = "button";
-        const ic = el("span", "inv-doc-ic");
-        ic.appendChild(invIcone(t.formato === "escolha" ? "target" : "lock", 18));
-        item.appendChild(ic);
-        const txt = el("div", "inv-doc-txt");
-        txt.appendChild(el("span", "inv-doc-titulo", t.formato === "escolha" ? `Objetivo: ${t.titulo}` : t.titulo));
-        txt.appendChild(el("span", "inv-doc-meta", t.descricao || ""));
-        item.appendChild(txt);
         const rest = t.bloqueada_ate ? invFormatarRestante(t.bloqueada_ate) : "";
-        item.appendChild(el("span", "inv-doc-badge", rest ? `Bloqueado (${rest})` : "Abrir"));
-        item.addEventListener("click", () => invAbrirTrava(t));
-        grp.appendChild(item);
+        const aoAbrir = () => {
+          if (window.InvImersao && window.InvImersao.ehTravaCelular(t)) {
+            window.InvImersao.abrirCelularSuspeito({ trava: t });
+          } else {
+            invAbrirTrava(t);
+          }
+        };
+        if (window.InvImersao) {
+          grp.appendChild(window.InvImersao.criarCartaoEnvelopeLacrado(t, rest, aoAbrir));
+        } else {
+          const item = el("button", "inv-doc-item");
+          item.type = "button";
+          const ic = el("span", "inv-doc-ic");
+          ic.appendChild(invIcone(t.formato === "escolha" ? "target" : "lock", 18));
+          item.appendChild(ic);
+          const txt = el("div", "inv-doc-txt");
+          txt.appendChild(el("span", "inv-doc-titulo", t.formato === "escolha" ? `Objetivo: ${t.titulo}` : t.titulo));
+          txt.appendChild(el("span", "inv-doc-meta", t.descricao || ""));
+          item.appendChild(txt);
+          item.appendChild(el("span", "inv-doc-badge", rest ? `Bloqueado (${rest})` : "Abrir"));
+          item.addEventListener("click", aoAbrir);
+          grp.appendChild(item);
+        }
       });
       raiz.appendChild(grp);
     }
@@ -11040,7 +11070,11 @@
     }
 
     dlg.appendChild(acoes);
+    if (window.InvImersao) {
+      window.InvImersao.prepararDocumentoAberto(dlg, corpo, acoes, doc);
+    }
     dlg.onclose = () => {
+      if (window.InvImersao) window.InvImersao.aoFecharDocumento();
       invDocAberto = null;
       invPararAudio();
       invTrack(null);
@@ -11141,9 +11175,13 @@
         if (error) { msgErro.textContent = error.message; return; }
         if (data && data.ok) {
           aviso("Prova destravada!");
-          dlg.close();
-          await invCarregarEstadoCaso();
-          invRender();
+          const concluir = async () => {
+            dlg.close();
+            await invCarregarEstadoCaso();
+            invRender();
+          };
+          if (window.InvImersao) window.InvImersao.animarAberturaLacre(dlg, concluir);
+          else await concluir();
         } else {
           valor = "";
           atualizarVisor();
@@ -11196,9 +11234,13 @@
         if (error) { msgErro.textContent = error.message; return; }
         if (data && data.ok) {
           aviso("Prova destravada!");
-          dlg.close();
-          await invCarregarEstadoCaso();
-          invRender();
+          const concluir = async () => {
+            dlg.close();
+            await invCarregarEstadoCaso();
+            invRender();
+          };
+          if (window.InvImersao) window.InvImersao.animarAberturaLacre(dlg, concluir);
+          else await concluir();
         } else {
           if (data && data.bloqueada_ate) atualizarBloqueio(data.bloqueada_ate);
           else msgErro.textContent = `Palavra incorreta. Restam ${data && data.restam !== undefined ? data.restam : "?"} tentativas.`;
@@ -11292,6 +11334,13 @@
   }
 
   function invRenderAbaQuadro(raiz) {
+    if (window.InvImersao) {
+      window.InvImersao.renderizarQuadroVisual(raiz, {
+        dossie: invDossie,
+        partida: invPartidaAtual,
+        notas: invNotas
+      });
+    }
     const topo = el("div", "inv-cab-linha");
     const filtros = el("div", "inv-chips-linha");
     [["todas", "Todas"], ["fato", "Fatos"], ["duvida", "Dúvidas"], ["linha", "Linha do tempo"]].forEach(([v, rot]) => {
@@ -11778,6 +11827,7 @@
   if ($("invVoltar")) {
     $("invVoltar").addEventListener("click", () => {
       if (invCasoAtual) {
+        if (window.InvImersao) window.InvImersao.desconectar();
         invPararAudio();
         invCasoAtual = null;
         invPartidaAtual = null;
@@ -11788,6 +11838,24 @@
       } else {
         mostrarVista(estado && estado.fixa ? "casa" : "jogo");
       }
+    });
+  }
+
+  if (window.InvImersao) {
+    window.InvImersao.configurar({
+      getSb: () => sb,
+      getSala: () => codigo,
+      getCaso: () => invCasoAtual,
+      getPartida: () => invPartidaAtual,
+      getDossie: () => invDossie,
+      getEu: () => eu,
+      getNomeDe: idx => nomeDe(idx),
+      icone: (nome, tam, cls) => invIcone(nome, tam, cls),
+      aviso,
+      permitidoIa: () => permitido("ia"),
+      recarregarEstado: () => invCarregarEstadoCaso(),
+      renderizar: () => { if (vista === "vInvestigacao") invRender(); },
+      aoAtualizarImersao: () => { if (vista === "vInvestigacao" && invCasoAtual && invAba === "quadro") invRender(); }
     });
   }
 
