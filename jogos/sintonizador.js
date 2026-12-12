@@ -16,6 +16,9 @@
   let gerandoIa = false;
   let restantesIaHoje = null;
   let ultimosGeradosIa = [];
+  let offBroadcastDial = null;
+  let pinoAtualEl = null;
+  let ultimoPassoHaptico = -1;
 
   const CATEGORIAS = [
     { id: "todos", label: "Todos" },
@@ -574,6 +577,7 @@
     const valPonteiro = !souGuia && fase === "palpite" ? ponteiroLocal : Number(est.ponteiro ?? 50);
     const pino = el("div", "jogos-espectro-ponteiro");
     pino.style.left = `${valPonteiro}%`;
+    pinoAtualEl = pino;
     pista.appendChild(pino);
     wrap.appendChild(pista);
 
@@ -585,14 +589,54 @@
       range.max = "100";
       range.value = String(ponteiroLocal);
       range.setAttribute("aria-label", "Posição no espectro");
+
+      const atualizarDial = valRaw => {
+        const v = Math.max(0, Math.min(100, Math.round(Number(valRaw) || 0)));
+        ponteiroLocal = v;
+        pino.style.left = `${v}%`;
+        range.value = String(v);
+        const passo = Math.floor(v / 10);
+        if (passo !== ultimoPassoHaptico) {
+          ultimoPassoHaptico = passo;
+          if (window.LPSensorial) {
+            window.LPSensorial.vibrar("toque");
+            window.LPSensorial.som("clique");
+          }
+        }
+        if (window.LPCoreBroadcast) {
+          window.LPCoreBroadcast.enviar("sintonizador-ponteiro", { val: v }, { throttleMs: 33 });
+        }
+        agendarSyncPonteiro(v);
+      };
+
+      const lerPista = clientX => {
+        const r = pista.getBoundingClientRect();
+        return ((clientX - r.left) / (r.width || 1)) * 100;
+      };
+
+      pista.style.touchAction = "none";
+      pista.style.cursor = "grab";
+      pista.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        arrastando = true;
+        atualizarDial(lerPista(ev.clientX));
+        try { pista.setPointerCapture(ev.pointerId); } catch (_) { }
+      });
+      pista.addEventListener("pointermove", ev => {
+        if (!arrastando) return;
+        atualizarDial(lerPista(ev.clientX));
+      });
+      const soltarPista = () => { arrastando = false; };
+      pista.addEventListener("pointerup", soltarPista);
+      pista.addEventListener("pointercancel", soltarPista);
+
       range.addEventListener("input", () => {
         arrastando = true;
-        pino.style.left = `${range.value}%`;
-        agendarSyncPonteiro(range.value);
+        atualizarDial(range.value);
       });
       range.addEventListener("change", () => {
         arrastando = false;
-        agendarSyncPonteiro(range.value);
+        atualizarDial(range.value);
       });
       wrap.appendChild(range);
     }
@@ -879,6 +923,16 @@
       segredoAlvo = null;
       segredoRodada = 0;
       ultimosGeradosIa = [];
+      ultimoPassoHaptico = -1;
+      if (offBroadcastDial) { try { offBroadcastDial(); } catch (_) { } offBroadcastDial = null; }
+      if (window.LPCoreBroadcast) {
+        offBroadcastDial = window.LPCoreBroadcast.ouvir("sintonizador-ponteiro", dados => {
+          if (!dados || typeof dados.val !== "number" || arrastando) return;
+          if (pinoAtualEl && document.body.contains(pinoAtualEl)) {
+            pinoAtualEl.style.left = `${Math.max(0, Math.min(100, dados.val))}%`;
+          }
+        });
+      }
       await Promise.all([carregarDadosSala(true), garantirAlvoGuia()]);
       render();
     },
@@ -888,6 +942,8 @@
     },
     desmontar() {
       limparTimer();
+      if (offBroadcastDial) { try { offBroadcastDial(); } catch (_) { } offBroadcastDial = null; }
+      pinoAtualEl = null;
       arrastando = false;
       gerandoIa = false;
       raiz = null;
