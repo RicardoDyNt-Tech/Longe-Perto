@@ -1071,6 +1071,278 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 3.1 — Linha do Tempo do Crime + Detector de Conflito de Álibi
+  // ---------------------------------------------------------------------------
+  function horaParaMinutos(h) {
+    const m = String(h || "").match(/^([0-2][0-9]):([0-5][0-9])$/);
+    if (!m) return null;
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (hh > 23 || mm > 59) return null;
+    return hh * 60 + mm;
+  }
+
+  function detectarConflitosLinha(eventos) {
+    const conflitos = new Set();
+    for (let i = 0; i < eventos.length; i++) {
+      const a = eventos[i];
+      if (!a || !a.suspeito_id || a.suspeito_id === "geral") continue;
+      const ma = horaParaMinutos(a.hora);
+      if (ma === null) continue;
+      const locA = String(a.local || "").trim().toLowerCase();
+      if (!locA) continue;
+      for (let j = i + 1; j < eventos.length; j++) {
+        const b = eventos[j];
+        if (!b || b.suspeito_id !== a.suspeito_id) continue;
+        const mb = horaParaMinutos(b.hora);
+        if (mb === null) continue;
+        const locB = String(b.local || "").trim().toLowerCase();
+        if (!locB || locA === locB) continue;
+        if (Math.abs(ma - mb) <= 10) {
+          conflitos.add(a.id);
+          conflitos.add(b.id);
+        }
+      }
+    }
+    return conflitos;
+  }
+
+  function renderizarLinhaTempo(raiz, opcoes) {
+    if (!raiz) return;
+    const dossie = (opcoes && opcoes.dossie) || (typeof cfg.getDossie === "function" ? cfg.getDossie() : null);
+    const suspeitos = (dossie && Array.isArray(dossie.suspeitos)) ? dossie.suspeitos : [];
+    const docs = (dossie && Array.isArray(dossie.docs)) ? dossie.docs : [];
+    const suspMap = new Map(suspeitos.map(s => [s.id, s.nome]));
+    const docMap = new Map(docs.map(d => [d.id, d.titulo]));
+
+    const sec = el("section", "inv-lt-sec");
+    sec.appendChild(el("p", "inv-grupo-titulo", "Linha do tempo do crime"));
+
+    // Formulário rápido
+    const form = el("form", "inv-lt-form");
+    const linha1 = el("div", "inv-lt-row");
+    const inpHora = document.createElement("input");
+    inpHora.type = "text";
+    inpHora.maxLength = 5;
+    inpHora.placeholder = "HH:MM";
+    inpHora.setAttribute("aria-label", "Horário do evento");
+    inpHora.className = "inv-lt-hora-inp";
+
+    const selSusp = document.createElement("select");
+    selSusp.setAttribute("aria-label", "Suspeito do evento");
+    const opGeral = document.createElement("option");
+    opGeral.value = "geral";
+    opGeral.textContent = "Geral / Vítima";
+    selSusp.appendChild(opGeral);
+    suspeitos.forEach(s => {
+      const o = document.createElement("option");
+      o.value = s.id;
+      o.textContent = s.nome;
+      selSusp.appendChild(o);
+    });
+    linha1.append(inpHora, selSusp);
+
+    const inpLocal = document.createElement("input");
+    inpLocal.type = "text";
+    inpLocal.maxLength = 60;
+    inpLocal.placeholder = "Local (ex.: Biblioteca, Cinema)";
+    inpLocal.setAttribute("aria-label", "Local do evento");
+
+    const inpResumo = document.createElement("input");
+    inpResumo.type = "text";
+    inpResumo.maxLength = 140;
+    inpResumo.placeholder = "O que aconteceu nesse horário...";
+    inpResumo.setAttribute("aria-label", "Resumo do evento");
+
+    const selDoc = document.createElement("select");
+    selDoc.setAttribute("aria-label", "Documento relacionado (opcional)");
+    const opSemDoc = document.createElement("option");
+    opSemDoc.value = "";
+    opSemDoc.textContent = "Sem documento vinculado";
+    selDoc.appendChild(opSemDoc);
+    docs.forEach(d => {
+      const o = document.createElement("option");
+      o.value = d.id;
+      o.textContent = d.titulo;
+      selDoc.appendChild(o);
+    });
+
+    const btnAdd = el("button", "primary", "Adicionar evento");
+    btnAdd.type = "submit";
+    form.append(linha1, inpLocal, inpResumo, selDoc, btnAdd);
+
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const hora = inpHora.value.trim();
+      const local = inpLocal.value.trim();
+      const resumo = inpResumo.value.trim();
+      if (horaParaMinutos(hora) === null) {
+        avisar("Informe o horário no formato HH:MM (ex.: 21:15).");
+        return;
+      }
+      if (!resumo) {
+        avisar("Escreva um resumo curto do evento.");
+        return;
+      }
+      const listaAtual = Array.isArray(estadoExtra.linha_tempo) ? estadoExtra.linha_tempo.slice() : [];
+      listaAtual.push({
+        id: "lt-" + Date.now().toString(36),
+        hora,
+        suspeito_id: selSusp.value || "geral",
+        local,
+        resumo,
+        doc_id: selDoc.value || null,
+        autor: getEu()
+      });
+      listaAtual.sort((a, b) => String(a.hora || "").localeCompare(String(b.hora || "")));
+      inpHora.value = "";
+      inpLocal.value = "";
+      inpResumo.value = "";
+      await salvarExtra({ linha_tempo: listaAtual });
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    });
+    sec.appendChild(form);
+
+    // Régua vertical cronológica
+    const eventos = (Array.isArray(estadoExtra.linha_tempo) ? estadoExtra.linha_tempo.slice() : [])
+      .sort((a, b) => String(a.hora || "").localeCompare(String(b.hora || "")));
+    const conflitos = detectarConflitosLinha(eventos);
+
+    if (!eventos.length) {
+      sec.appendChild(el("p", "inv-sub", "Nenhum evento na linha do tempo ainda. Registre horários e locais para cruzar álibis."));
+      raiz.appendChild(sec);
+      return;
+    }
+
+    const regua = el("div", "inv-lt-regua");
+    eventos.forEach(ev => {
+      const temConflito = conflitos.has(ev.id);
+      const item = el("div", "inv-lt-item" + (temConflito ? " conflito" : ""));
+
+      const colHora = el("div", "inv-lt-col-hora");
+      colHora.appendChild(el("span", "inv-lt-hora", ev.hora || "--:--"));
+      colHora.appendChild(el("span", "inv-lt-ponto"));
+      item.appendChild(colHora);
+
+      const card = el("div", "inv-lt-card");
+      const topoC = el("div", "inv-lt-card-topo");
+      const tags = el("div", "inv-lt-tags");
+      const nomeSusp = ev.suspeito_id && ev.suspeito_id !== "geral"
+        ? (suspMap.get(ev.suspeito_id) || "Suspeito")
+        : "Geral / Vítima";
+      tags.appendChild(el("span", "inv-status-pill", nomeSusp));
+      if (ev.local) tags.appendChild(el("span", "inv-status-pill", ev.local));
+      if (temConflito) {
+        const badge = el("span", "inv-lt-conflito-badge");
+        badge.append(icone("alert-triangle", 14), el("span", "", "Conflito de horário"));
+        tags.appendChild(badge);
+      }
+      topoC.appendChild(tags);
+
+      const bRem = el("button", "linkbtn inv-q-rem", "Remover");
+      bRem.type = "button";
+      bRem.addEventListener("click", async () => {
+        const nova = eventos.filter(x => x.id !== ev.id);
+        await salvarExtra({ linha_tempo: nova });
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      topoC.appendChild(bRem);
+      card.appendChild(topoC);
+
+      card.appendChild(el("p", "inv-lt-resumo", ev.resumo || ""));
+      if (ev.doc_id && docMap.has(ev.doc_id)) {
+        card.appendChild(el("p", "inv-lt-doc-ref", `Fonte: ${docMap.get(ev.doc_id)}`));
+      }
+
+      item.appendChild(card);
+      regua.appendChild(item);
+    });
+    sec.appendChild(regua);
+    raiz.appendChild(sec);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fase 3.2 — Modo Perícia (Luz Negra / UV e Lupa) nos Documentos
+  // ---------------------------------------------------------------------------
+  function enriquecerVestigiosUv(box) {
+    if (!box || box.dataset.uvPrep === "1") return;
+    box.dataset.uvPrep = "1";
+    const alvos = box.querySelectorAll(".inv-grifo-txt, .inv-chat-txt");
+    const reUv = /\[UV:\s*([^\]]+)\]|\b([0-2][0-9]:[0-5][0-9]|\d{2}\/\d{2}(?:\/\d{2,4})?|\d{3,6})\b/g;
+
+    alvos.forEach(node => {
+      const texto = node.textContent || "";
+      if (!reUv.test(texto)) return;
+      reUv.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let ult = 0;
+      let m;
+      while ((m = reUv.exec(texto)) !== null) {
+        if (m.index > ult) frag.appendChild(document.createTextNode(texto.slice(ult, m.index)));
+        if (m[1]) {
+          frag.appendChild(el("span", "inv-uv-oculto", m[1].trim()));
+        } else {
+          frag.appendChild(el("span", "inv-uv-vestigio", m[0]));
+        }
+        ult = m.index + m[0].length;
+      }
+      if (ult < texto.length) frag.appendChild(document.createTextNode(texto.slice(ult)));
+      node.textContent = "";
+      node.appendChild(frag);
+    });
+  }
+
+  function anexarModoPericia(corpo, acoes, doc) {
+    if (!corpo || !acoes || !doc) return;
+    const box = corpo.querySelector(".inv-doc-box");
+    if (!box) return;
+    enriquecerVestigiosUv(box);
+
+    let modo = "normal"; // normal | lupa | uv
+    const overlayUv = el("div", "inv-uv-overlay");
+    overlayUv.hidden = true;
+    overlayUv.setAttribute("aria-hidden", "true");
+    box.classList.add("inv-doc-pericia-wrap");
+    box.appendChild(overlayUv);
+
+    function moverFeixe(clientX, clientY) {
+      const r = box.getBoundingClientRect();
+      const x = Math.round(clientX - r.left);
+      const y = Math.round(clientY - r.top);
+      overlayUv.style.background = `radial-gradient(circle 86px at ${x}px ${y}px, rgba(130, 100, 255, 0.14) 0%, rgba(16, 12, 34, 0.86) 72%)`;
+    }
+
+    box.addEventListener("pointermove", ev => {
+      if (modo !== "uv") return;
+      moverFeixe(ev.clientX, ev.clientY);
+    });
+    box.addEventListener("pointerdown", ev => {
+      if (modo !== "uv") return;
+      moverFeixe(ev.clientX, ev.clientY);
+    });
+
+    const btn = el("button", "secondary inv-btn-pericia");
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", "false");
+    btn.append(icone("search", 16), el("span", "", "Perícia"));
+
+    btn.addEventListener("click", () => {
+      modo = modo === "normal" ? "lupa" : (modo === "lupa" ? "uv" : "normal");
+      box.classList.toggle("inv-pericia-lupa", modo === "lupa");
+      box.classList.toggle("inv-pericia-uv", modo === "uv");
+      overlayUv.hidden = modo !== "uv";
+      if (modo === "uv") {
+        const r = box.getBoundingClientRect();
+        moverFeixe(r.left + r.width / 2, r.top + Math.min(120, r.height / 2));
+      }
+      btn.setAttribute("aria-pressed", modo !== "normal" ? "true" : "false");
+      btn.querySelector("span").textContent = modo === "normal" ? "Perícia" : (modo === "lupa" ? "Perícia: Lupa" : "Perícia: UV");
+    });
+
+    acoes.appendChild(btn);
+  }
+
   window.InvFase2 = {
     configurar(opcoes) {
       cfg = { ...cfg, ...(opcoes || {}) };
@@ -1079,6 +1351,8 @@
     desconectar,
     getEstadoExtra() { return estadoExtra; },
     salvarExtra,
-    renderizarQuadroVivo
+    renderizarQuadroVivo,
+    renderizarLinhaTempo,
+    anexarModoPericia
   };
 })();
