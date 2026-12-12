@@ -11288,6 +11288,7 @@
       }
       lista.appendChild(card);
     });
+    raiz.appendChild(lista);
   }
 
   function invRenderAbaQuadro(raiz) {
@@ -11354,6 +11355,7 @@
       }
       lista.appendChild(card);
     });
+    raiz.appendChild(lista);
   }
 
   function invAbrirModalNota(nota, textoInicial) {

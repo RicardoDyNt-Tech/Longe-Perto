@@ -14,6 +14,10 @@
   let docAbertoAtual = null;
   let corpoDocAtual = null;
   let modoGrifoAtivo = false;
+  let modoLigarAtivo = false;
+  let origemFioId = null;
+  let destinoFioPendente = null;
+  let quadroContainerAtual = null;
   let salvando = false;
 
   function el(tag, cls, txt) {
@@ -334,6 +338,33 @@
         avisoGrifo.hidden = !modoGrifoAtivo;
       });
       acoes.prepend(btnGrifar);
+
+      const btnFixar = el("button", "secondary inv-btn-fixar-doc");
+      btnFixar.type = "button";
+      const jaFixado = (estadoImersao.quadro.cartoes || []).some(c => c.id === `doc-${doc.id}`);
+      btnFixar.appendChild(icone("pin", 16));
+      btnFixar.appendChild(el("span", "", jaFixado ? "Fixado no Quadro" : "Fixar no Quadro"));
+      btnFixar.addEventListener("click", async () => {
+        const atual = (estadoImersao.quadro.cartoes || []).slice();
+        const cid = `doc-${doc.id}`;
+        if (atual.some(c => c.id === cid)) {
+          avisar("Esta prova já está fixada no Quadro.");
+          return;
+        }
+        const resumo = String(doc.texto || "").replace(/\s+/g, " ").trim().slice(0, 90);
+        atual.push({
+          id: cid,
+          tipo: "prova",
+          doc_id: doc.id,
+          titulo: doc.titulo || "Prova",
+          resumo,
+          autor: getEu()
+        });
+        await salvarImersao({ quadro: { ...estadoImersao.quadro, cartoes: atual } });
+        btnFixar.querySelector("span").textContent = "Fixado no Quadro";
+        avisar("Prova fixada no Quadro.");
+      });
+      acoes.appendChild(btnFixar);
     }
   }
 
@@ -383,6 +414,345 @@
     }, 650);
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 3 — Quadro de Investigação com Barbante Vermelho Sincronizado
+  // ---------------------------------------------------------------------------
+  const STATUS_SUSPEITO = [
+    { id: "neutro", label: "Em análise" },
+    { id: "suspeito", label: "Suspeito" },
+    { id: "alibi", label: "Álibi confirmado" },
+    { id: "descartado", label: "Descartado" }
+  ];
+
+  function criarAvatarResiliente(s) {
+    const wrap = el("div", "inv-q-avatar");
+    const inicial = ((s && s.nome ? String(s.nome).trim()[0] : "?") || "?").toUpperCase();
+    if (!s || !s.retrato) {
+      wrap.appendChild(el("span", "inv-q-avatar-ini", inicial));
+      return wrap;
+    }
+    const base = String(s.retrato).replace(/\.(jpg|jpeg|png|svg|webp)$/i, "");
+    const exts = [".jpg", ".png", ".svg"];
+    let idx = 0;
+    const img = document.createElement("img");
+    img.className = "inv-q-avatar-img";
+    img.alt = s.nome || "Suspeito";
+    img.src = base + exts[idx];
+    img.addEventListener("error", () => {
+      idx++;
+      if (idx < exts.length) {
+        img.src = base + exts[idx];
+      } else {
+        wrap.textContent = "";
+        wrap.appendChild(el("span", "inv-q-avatar-ini", inicial));
+      }
+    });
+    wrap.appendChild(img);
+    return wrap;
+  }
+
+  function desenharBarbantes(painel, svg, fios, onRemoverFio) {
+    if (!painel || !svg) return;
+    const rectPainel = painel.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rectPainel.width));
+    const h = Math.max(1, Math.round(rectPainel.height));
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("width", String(w));
+    svg.setAttribute("height", String(h));
+    svg.textContent = "";
+
+    const ns = "http://www.w3.org/2000/svg";
+    (fios || []).forEach(fio => {
+      const elA = painel.querySelector(`[data-q-id="${CSS.escape(fio.de)}"]`);
+      const elB = painel.querySelector(`[data-q-id="${CSS.escape(fio.para)}"]`);
+      if (!elA || !elB) return;
+      const rA = elA.getBoundingClientRect();
+      const rB = elB.getBoundingClientRect();
+      const x1 = rA.left - rectPainel.left + rA.width / 2;
+      const y1 = rA.top - rectPainel.top + rA.height / 2;
+      const x2 = rB.left - rectPainel.left + rB.width / 2;
+      const y2 = rB.top - rectPainel.top + rB.height / 2;
+
+      const linha = document.createElementNS(ns, "line");
+      linha.setAttribute("x1", String(Math.round(x1)));
+      linha.setAttribute("y1", String(Math.round(y1)));
+      linha.setAttribute("x2", String(Math.round(x2)));
+      linha.setAttribute("y2", String(Math.round(y2)));
+      linha.setAttribute("class", "inv-quadro-fio");
+      svg.appendChild(linha);
+
+      const hit = document.createElementNS(ns, "line");
+      hit.setAttribute("x1", String(Math.round(x1)));
+      hit.setAttribute("y1", String(Math.round(y1)));
+      hit.setAttribute("x2", String(Math.round(x2)));
+      hit.setAttribute("y2", String(Math.round(y2)));
+      hit.setAttribute("class", "inv-quadro-fio-hit");
+      hit.addEventListener("click", () => onRemoverFio(fio.id));
+      svg.appendChild(hit);
+
+      [
+        [x1, y1],
+        [x2, y2]
+      ].forEach(([cx, cy]) => {
+        const pino = document.createElementNS(ns, "circle");
+        pino.setAttribute("cx", String(Math.round(cx)));
+        pino.setAttribute("cy", String(Math.round(cy)));
+        pino.setAttribute("r", "4");
+        pino.setAttribute("class", "inv-quadro-pino");
+        svg.appendChild(pino);
+      });
+    });
+  }
+
+  function renderizarQuadroVisual(raiz, opcoes) {
+    if (!raiz) return;
+    quadroContainerAtual = raiz;
+    const dossie = (opcoes && opcoes.dossie) || (typeof cfg.getDossie === "function" ? cfg.getDossie() : null);
+    const partida = (opcoes && opcoes.partida) || (typeof cfg.getPartida === "function" ? cfg.getPartida() : null);
+    const suspeitos = (dossie && Array.isArray(dossie.suspeitos)) ? dossie.suspeitos : [];
+    const quadro = estadoImersao.quadro || { cartoes: [], fios: [], status_suspeitos: {} };
+    const cartoes = Array.isArray(quadro.cartoes) ? quadro.cartoes : [];
+    const fios = Array.isArray(quadro.fios) ? quadro.fios : [];
+    const statusMap = quadro.status_suspeitos && typeof quadro.status_suspeitos === "object" ? quadro.status_suspeitos : {};
+    const marcasLegado = (partida && partida.marcacoes) || {};
+
+    const secao = el("section", "inv-quadro-sec");
+    const barra = el("div", "inv-quadro-barra");
+    barra.appendChild(el("p", "inv-grupo-titulo", "Quadro de investigação"));
+
+    const acoes = el("div", "inv-quadro-acoes");
+    const btnLigar = el("button", "secondary inv-quadro-btn");
+    btnLigar.type = "button";
+    btnLigar.setAttribute("aria-pressed", modoLigarAtivo ? "true" : "false");
+    btnLigar.appendChild(icone("link-2", 16));
+    btnLigar.appendChild(el("span", "", modoLigarAtivo ? "Concluir ligação" : "Ligar pistas"));
+    btnLigar.addEventListener("click", () => {
+      modoLigarAtivo = !modoLigarAtivo;
+      origemFioId = null;
+      destinoFioPendente = null;
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    });
+    acoes.appendChild(btnLigar);
+    barra.appendChild(acoes);
+    secao.appendChild(barra);
+
+    if (modoLigarAtivo) {
+      const msgLigar = !origemFioId
+        ? "Toque no primeiro cartão para iniciar o barbante vermelho."
+        : "Agora toque no segundo cartão para conectar as pistas.";
+      secao.appendChild(el("p", "inv-grifo-dica", msgLigar));
+    }
+
+    // Form rápido de post-it no Quadro
+    const formPostit = el("form", "inv-q-postit-form");
+    const inpPostit = document.createElement("input");
+    inpPostit.type = "text";
+    inpPostit.maxLength = 120;
+    inpPostit.placeholder = "Adicionar post-it rápido no Quadro...";
+    inpPostit.setAttribute("aria-label", "Texto do post-it");
+    const btnAddPostit = el("button", "secondary inv-q-postit-btn");
+    btnAddPostit.type = "submit";
+    btnAddPostit.appendChild(icone("plus", 16));
+    btnAddPostit.appendChild(el("span", "", "Post-it"));
+    formPostit.append(inpPostit, btnAddPostit);
+    formPostit.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const txt = inpPostit.value.trim();
+      if (!txt) return;
+      const novosCartoes = cartoes.concat({
+        id: "postit-" + Date.now().toString(36),
+        tipo: "postit",
+        titulo: "Post-it",
+        resumo: txt,
+        autor: getEu()
+      });
+      inpPostit.value = "";
+      await salvarImersao({ quadro: { ...quadro, cartoes: novosCartoes } });
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    });
+    secao.appendChild(formPostit);
+
+    // Painel com SVG de barbante + grade de cartões
+    const painel = el("div", "inv-quadro-painel");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "inv-quadro-svg");
+    svg.setAttribute("aria-hidden", "true");
+    painel.appendChild(svg);
+
+    const grid = el("div", "inv-quadro-grid");
+    const mapaNomesCartoes = new Map();
+
+    async function removerFio(fioId) {
+      const novosFios = fios.filter(f => f.id !== fioId);
+      await salvarImersao({ quadro: { ...quadro, fios: novosFios } });
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    }
+
+    function aoTocarCartao(cardId) {
+      if (!modoLigarAtivo) return;
+      if (!origemFioId) {
+        origemFioId = cardId;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+        return;
+      }
+      if (origemFioId === cardId) {
+        origemFioId = null;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+        return;
+      }
+      destinoFioPendente = { de: origemFioId, para: cardId };
+      origemFioId = null;
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    }
+
+    // Cartões de suspeitos
+    suspeitos.forEach(s => {
+      const cid = `susp-${s.id}`;
+      mapaNomesCartoes.set(cid, s.nome || "Suspeito");
+      const stAtual = statusMap[s.id] || marcasLegado[s.id] || "neutro";
+      const card = el("div", `inv-q-card inv-q-suspeito st-${stAtual}`);
+      card.dataset.qId = cid;
+      if (origemFioId === cid) card.classList.add("inv-q-origem");
+      if (modoLigarAtivo) card.classList.add("inv-q-ligavel");
+
+      const topoC = el("div", "inv-q-card-topo");
+      topoC.appendChild(criarAvatarResiliente(s));
+      const meta = el("div", "inv-q-card-meta");
+      meta.appendChild(el("span", "inv-q-tipo", "SUSPEITO"));
+      meta.appendChild(el("strong", "inv-q-nome", s.nome || "Suspeito"));
+      topoC.appendChild(meta);
+      card.appendChild(topoC);
+
+      const sel = document.createElement("select");
+      sel.className = "inv-q-status-sel";
+      sel.setAttribute("aria-label", `Status de ${s.nome || "suspeito"}`);
+      STATUS_SUSPEITO.forEach(op => {
+        const o = document.createElement("option");
+        o.value = op.id;
+        o.textContent = op.label;
+        sel.appendChild(o);
+      });
+      sel.value = stAtual;
+      sel.addEventListener("click", ev => ev.stopPropagation());
+      sel.addEventListener("change", async ev => {
+        ev.stopPropagation();
+        const prox = sel.value;
+        const novoStatus = { ...statusMap, [s.id]: prox };
+        await salvarImersao({ quadro: { ...quadro, status_suspeitos: novoStatus } });
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      card.appendChild(sel);
+
+      card.addEventListener("click", () => aoTocarCartao(cid));
+      grid.appendChild(card);
+    });
+
+    // Cartões pinados (provas e post-its)
+    cartoes.forEach(c => {
+      const rotulo = c.tipo === "postit" ? (c.resumo || "Post-it").slice(0, 32) : (c.titulo || "Prova");
+      mapaNomesCartoes.set(c.id, rotulo);
+      const card = el("div", `inv-q-card inv-q-${c.tipo === "postit" ? "postit" : "prova"}`);
+      card.dataset.qId = c.id;
+      if (origemFioId === c.id) card.classList.add("inv-q-origem");
+      if (modoLigarAtivo) card.classList.add("inv-q-ligavel");
+
+      const cab = el("div", "inv-q-card-cab");
+      cab.appendChild(el("span", "inv-q-tipo", c.tipo === "postit" ? `POST-IT · ${getNomeDe(c.autor)}` : "PROVA PINADA"));
+      const btnRem = el("button", "linkbtn inv-q-rem", "Remover");
+      btnRem.type = "button";
+      btnRem.addEventListener("click", async ev => {
+        ev.stopPropagation();
+        const novosCartoes = cartoes.filter(x => x.id !== c.id);
+        const novosFios = fios.filter(f => f.de !== c.id && f.para !== c.id);
+        await salvarImersao({ quadro: { ...quadro, cartoes: novosCartoes, fios: novosFios } });
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      cab.appendChild(btnRem);
+      card.appendChild(cab);
+
+      if (c.tipo !== "postit") {
+        card.appendChild(el("strong", "inv-q-nome", c.titulo || "Prova"));
+      }
+      if (c.resumo) {
+        card.appendChild(el("p", "inv-q-resumo", c.resumo));
+      }
+
+      card.addEventListener("click", () => aoTocarCartao(c.id));
+      grid.appendChild(card);
+    });
+
+    painel.appendChild(grid);
+    secao.appendChild(painel);
+
+    // Formulário rápido de etiqueta ao concluir uma ligação A -> B
+    if (destinoFioPendente) {
+      const boxFio = el("form", "inv-q-fio-form");
+      const nomeA = mapaNomesCartoes.get(destinoFioPendente.de) || "Cartão A";
+      const nomeB = mapaNomesCartoes.get(destinoFioPendente.para) || "Cartão B";
+      boxFio.appendChild(el("p", "inv-q-fio-titulo", `Conectar: ${nomeA} e ${nomeB}`));
+      const inpEt = document.createElement("input");
+      inpEt.type = "text";
+      inpEt.maxLength = 60;
+      inpEt.placeholder = "Etiqueta opcional (ex.: estava no local às 21h)";
+      inpEt.setAttribute("aria-label", "Etiqueta da conexão");
+      const rowB = el("div", "inv-q-fio-btns");
+      const bSalvar = el("button", "primary", "Prender barbante");
+      bSalvar.type = "submit";
+      const bCanc = el("button", "secondary", "Cancelar");
+      bCanc.type = "button";
+      bCanc.addEventListener("click", () => {
+        destinoFioPendente = null;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      rowB.append(bSalvar, bCanc);
+      boxFio.append(inpEt, rowB);
+      boxFio.addEventListener("submit", async ev => {
+        ev.preventDefault();
+        const jaExiste = fios.some(
+          f => (f.de === destinoFioPendente.de && f.para === destinoFioPendente.para) ||
+               (f.de === destinoFioPendente.para && f.para === destinoFioPendente.de)
+        );
+        if (!jaExiste) {
+          const novosFios = fios.concat({
+            id: "fio-" + Date.now().toString(36),
+            de: destinoFioPendente.de,
+            para: destinoFioPendente.para,
+            etiqueta: inpEt.value.trim().slice(0, 60)
+          });
+          await salvarImersao({ quadro: { ...quadro, fios: novosFios } });
+        }
+        destinoFioPendente = null;
+        modoLigarAtivo = false;
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      secao.appendChild(boxFio);
+    }
+
+    // Lista de conexões de barbante (toque acessível para remover)
+    if (fios.length) {
+      const listaFios = el("div", "inv-q-fios-lista");
+      listaFios.appendChild(el("p", "inv-sint-rotulo", `Conexões (${fios.length})`));
+      fios.forEach(fio => {
+        const linha = el("div", "inv-q-fio-item");
+        const txt = el("div", "inv-q-fio-txt");
+        const nA = mapaNomesCartoes.get(fio.de) || "Pista";
+        const nB = mapaNomesCartoes.get(fio.para) || "Pista";
+        txt.appendChild(el("strong", "", `${nA} — ${nB}`));
+        if (fio.etiqueta) txt.appendChild(el("span", "inv-sub", fio.etiqueta));
+        const btnDes = el("button", "linkbtn inv-q-rem", "Soltar");
+        btnDes.type = "button";
+        btnDes.addEventListener("click", () => removerFio(fio.id));
+        linha.append(txt, btnDes);
+        listaFios.appendChild(linha);
+      });
+      secao.appendChild(listaFios);
+    }
+
+    raiz.appendChild(secao);
+
+    requestAnimationFrame(() => desenharBarbantes(painel, svg, fios, removerFio));
+  }
+
   window.InvImersao = {
     configurar(opcoes) {
       cfg = { ...cfg, ...(opcoes || {}) };
@@ -395,6 +765,7 @@
     prepararDocumentoAberto,
     aoFecharDocumento,
     criarCartaoEnvelopeLacrado,
-    animarAberturaLacre
+    animarAberturaLacre,
+    renderizarQuadroVisual
   };
 })();
