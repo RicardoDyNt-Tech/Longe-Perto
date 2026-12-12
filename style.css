@@ -1732,4 +1732,28 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .jogos-sint-metrica{display:flex; flex-direction:column; gap:4px; padding:var(--esp-3); border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2)}
 .jogos-sint-metrica-val{font-family:var(--f-serif); font-size:var(--t-h2); font-weight:500; color:var(--ink); font-variant-numeric:tabular-nums}
 .jogos-sint-metrica-lbl{font-size:var(--t-rotulo); color:var(--muted)}
+.inv-tpl-cab{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--esp-2); padding-bottom:var(--esp-2); border-bottom:1px solid var(--line)}
+.inv-tpl-org{font-size:var(--t-rotulo); font-weight:500; letter-spacing:.08em; color:var(--muted); text-transform:uppercase}
+.inv-tpl-carimbo{display:inline-flex; align-items:center; padding:2px 8px; border-radius:var(--r-p); border:1px solid var(--desafio); color:var(--desafio); font-size:var(--t-rotulo); font-weight:500; letter-spacing:.08em}
+.inv-tpl-num{font-size:var(--t-rotulo); color:var(--muted); font-variant-numeric:tabular-nums}
+.inv-doc-depoimento{border-left:3px solid var(--acc); background:var(--s1)}
+.inv-doc-laudo-imersao{border-left:3px solid var(--ok); background:var(--s2)}
+.inv-doc-jornal{background:var(--s2); border-top:3px double var(--ink); border-bottom:3px double var(--ink)}
+.inv-tpl-jornal-cab{display:flex; flex-direction:column; gap:4px; padding-bottom:var(--esp-2); border-bottom:2px double var(--line); text-align:center}
+.inv-tpl-jornal-selo{font-size:var(--t-rotulo); letter-spacing:.12em; color:var(--muted); text-transform:uppercase}
+.inv-tpl-jornal-manchete{margin:0; font-family:var(--f-serif); font-size:var(--t-h1); font-weight:500; line-height:1.2; color:var(--ink)}
+.inv-doc-bilhete{background:var(--s2); border:1px dashed var(--line)}
+.inv-btn-grifar[aria-pressed="true"]{background:var(--acc-soft); border-color:var(--acc); color:var(--ink)}
+.inv-grifo-dica{margin:0; padding:8px 10px; border-radius:var(--r-b); border:1px solid var(--acc); background:var(--acc-soft); font-size:var(--t-rotulo); color:var(--ink)}
+.inv-modo-grifo .inv-grifo-alvo{cursor:pointer; border-radius:var(--r-p); padding:4px 6px; transition:background .15s ease}
+.inv-grifo-alvo.inv-grifado{background:var(--acc-soft); border-left:2px solid var(--acc); padding:6px 8px; border-radius:var(--r-p)}
+.inv-grifo-autor{display:block; margin-top:4px; font-family:var(--f-sans); font-size:var(--t-rotulo); color:var(--muted)}
+.inv-lacre-card{border:1px dashed var(--acc); background:var(--s2)}
+.inv-lacre-selo{flex:0 0 auto; width:36px; height:36px; border-radius:var(--r-full); background:var(--desafio); color:var(--on-color); display:flex; align-items:center; justify-content:center}
+.inv-lacre-tag{font-size:var(--t-rotulo); font-weight:500; letter-spacing:.08em; color:var(--desafio); text-transform:uppercase}
+.inv-lacre-badge{border-color:var(--acc); background:var(--acc-soft); color:var(--ink)}
+.inv-lacre-abrindo{position:absolute; inset:0; background:var(--s1); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--esp-3); padding:var(--esp-4); text-align:center; z-index:4; animation:invLacreFade .65s ease forwards}
+.inv-lacre-abrindo-selo{width:54px; height:54px; border-radius:var(--r-full); background:var(--acc); color:var(--on-acc); display:flex; align-items:center; justify-content:center}
+.inv-lacre-abrindo-txt{margin:0; font-family:var(--f-serif); font-size:var(--t-h2); color:var(--ink)}
+@keyframes invLacreFade{0%{opacity:0; transform:scale(.96)}30%{opacity:1; transform:scale(1)}100%{opacity:1; transform:scale(1)}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}
