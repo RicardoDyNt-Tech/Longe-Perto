@@ -731,7 +731,7 @@ input[type=number]{width:100%; font:inherit; color:var(--ink); background:var(--
 .nav-in .nav-recolher{flex:0 0 34px; font-size:var(--t-corpo); justify-content:center}
 .nav-baixo.recolhida .nav-in{display:none}
 .nav-mostrar{display:block; margin:0 auto; background:transparent; color:var(--muted); font-size:var(--t-rotulo); font-weight:500; padding:2px 14px}
-.barra-acoes{bottom:var(--nav,0px); padding-bottom:10px}
+.barra-acoes{bottom:var(--nav,64px); padding-bottom:10px}
 #jogo{padding-bottom:calc(var(--barra, 130px) + var(--nav, 0px) + 12px)}
 body.vista-casa #jogo{padding-bottom:calc(var(--nav, 0px) + 24px)}
 /* cabeçalho do Início */
@@ -1414,7 +1414,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .nivel-barra input:focus-visible ~ .nb-traco{outline:2px solid var(--acc); outline-offset:2px}
 
 /* ---------- Investigação (mistério cooperativo) ---------- */
-.inv-atalho-jogo-wrap{display:flex; justify-content:flex-end; margin-bottom:var(--esp-2)}
+.inv-atalho-jogo-wrap{display:flex; align-items:center; justify-content:space-between; gap:var(--esp-3); margin-bottom:var(--esp-2)}
 .inv-atalho-jogo{display:inline-flex; align-items:center; gap:var(--esp-2); font-size:var(--t-sec); padding:6px 12px}
 .inv-topo-voltar{display:flex; align-items:center; justify-content:space-between; gap:var(--esp-2); margin-bottom:var(--esp-2)}
 .inv-raiz{display:flex; flex-direction:column; gap:var(--esp-4); padding-bottom:var(--esp-7)}
@@ -1934,6 +1934,8 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .maos-viva-status{margin:0; font-size:var(--t-sec); color:var(--muted); text-align:center}
 .maos-viva-pad{position:relative; width:100%; height:300px; border-radius:var(--r-c); border:1px solid var(--line); background:var(--s2); overflow:hidden; touch-action:none; user-select:none}
 .maos-viva-pad.fundidos{border-color:var(--acc); background:var(--acc-soft)}
+.maos-viva-guia{position:absolute; left:50%; top:50%; width:92px; height:92px; border-radius:var(--r-full); transform:translate(-50%, -50%); border:1px dashed var(--line); opacity:.55; pointer-events:none; transition:opacity .25s ease}
+.maos-viva-guia.oculto{opacity:0}
 .maos-viva-halo{position:absolute; width:76px; height:76px; border-radius:var(--r-full); transform:translate(-50%, -50%); pointer-events:none; border:2px solid var(--acc); background:var(--acc-soft)}
 .maos-viva-halo.outro{border-style:dashed; border-color:var(--ink)}
 .maos-viva-fusao{position:absolute; width:112px; height:112px; border-radius:var(--r-full); transform:translate(-50%, -50%); pointer-events:none; border:2px solid var(--acc); background:var(--acc-soft); animation:maosPulso 1.3s ease-in-out infinite}

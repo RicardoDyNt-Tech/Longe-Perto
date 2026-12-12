@@ -237,6 +237,10 @@
     pad.setAttribute("role", "application");
     pad.setAttribute("aria-label", "Área tátil Mãos juntas");
 
+    const guiaEl = document.createElement("span");
+    guiaEl.className = "maos-viva-guia";
+    guiaEl.setAttribute("aria-hidden", "true");
+
     const haloEu = document.createElement("span");
     haloEu.className = "maos-viva-halo eu";
     haloEu.hidden = true;
@@ -253,7 +257,7 @@
     tempoEl.className = "maos-viva-tempo";
     tempoEl.hidden = true;
 
-    pad.append(haloOutro, haloEu, fusaoEl, tempoEl);
+    pad.append(guiaEl, haloOutro, haloEu, fusaoEl, tempoEl);
     dlg.appendChild(pad);
 
     let euPt = { ativo: false, x: 0.5, y: 0.5 };
@@ -267,6 +271,7 @@
     }
 
     function atualizarUI() {
+      guiaEl.classList.toggle("oculto", !!(euPt.ativo || outroPt.ativo));
       haloEu.hidden = !euPt.ativo;
       if (euPt.ativo) {
         haloEu.style.left = `${(euPt.x * 100).toFixed(1)}%`;
