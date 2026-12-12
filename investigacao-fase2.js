@@ -23,6 +23,8 @@
   let destinoEtiqueta = null;
   let fioEditando = null;
   let ultimoBroadcast = 0;
+  let arrastandoLocal = false;
+  let cameraPorCaso = new Map();
   let dlgInterrogatorioEl = null;
   let interrogando = false;
   let suspeitoInterrogadoId = null;
@@ -212,6 +214,7 @@
             if (!row || row.caso_id !== casoAtivo) return;
             estadoExtra = payload.eventType === "DELETE" ? normalizarExtra(null) : normalizarExtra(row);
             if (dlgInterrogatorioEl && dlgInterrogatorioEl.open) renderizarConteudoInterrogatorio();
+            if (arrastandoLocal) return;
             if (typeof cfg.aoAtualizarFase2 === "function") cfg.aoAtualizarFase2();
           }
         )
@@ -232,8 +235,8 @@
   // ---------------------------------------------------------------------------
   // Fase 2 — Motor de Física de Corda (Verlet em Canvas HiDPI) + Mural Livre
   // ---------------------------------------------------------------------------
-  const CARD_W = 148;
-  const CARD_H_EST = 104;
+  const CARD_W = 184;
+  const CARD_H_EST = 128;
   const VERLET_NOS = 12;
 
   function prefereMenosMovimento() {
@@ -246,7 +249,7 @@
     for (let i = 0; i < VERLET_NOS; i++) {
       const t = i / (VERLET_NOS - 1);
       const x = x1 + (x2 - x1) * t;
-      const y = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * 18;
+      const y = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * 24;
       nos.push({ x, y, ox: x, oy: y });
     }
     return nos;
@@ -254,11 +257,11 @@
 
   function passoVerlet(nos, x1, y1, x2, y2, reduzido) {
     const dist = Math.hypot(x2 - x1, y2 - y1);
-    const compTotal = Math.max(dist * 1.07, dist + 14);
+    const compTotal = Math.max(dist * 1.12, dist + 28);
     const segLen = compTotal / (VERLET_NOS - 1);
 
     if (reduzido) {
-      const flecha = Math.min(34, Math.max(12, dist * 0.12));
+      const flecha = Math.min(42, Math.max(18, dist * 0.16));
       for (let i = 0; i < VERLET_NOS; i++) {
         const t = i / (VERLET_NOS - 1);
         nos[i].x = x1 + (x2 - x1) * t;
@@ -270,7 +273,7 @@
     }
 
     let maxVel = 0;
-    const grav = 0.44;
+    const grav = 0.46;
     const amort = 0.94;
 
     for (let i = 1; i < VERLET_NOS - 1; i++) {
@@ -310,10 +313,10 @@
 
   function calcularLayoutAuto(suspeitos, cartoes) {
     const pos = {};
-    const colGap = 166;
-    const rowGap = 132;
-    const padX = 18;
-    const padY = 22;
+    const colGap = 216;
+    const rowGap = 206; // >= 78px de respiro livre entre a base de um cartão (128px) e a tachinha do próximo
+    const padX = 22;
+    const padY = 26;
 
     const provas = cartoes.filter(c => c.tipo !== "postit");
     const postits = cartoes.filter(c => c.tipo === "postit");
@@ -325,22 +328,26 @@
       pos[`susp-${s.id}`] = { x: padX + col * colGap, y: yAtual + lin * rowGap };
     });
     if (suspeitos.length) {
-      yAtual += Math.ceil(suspeitos.length / 3) * rowGap + 24;
+      yAtual += Math.ceil(suspeitos.length / 3) * rowGap;
     }
 
+    // Deslocamento diagonal (+96px) para provas nunca ficarem exatamente na vertical abaixo do suspeito
+    const offsetProvas = 96;
     provas.forEach((c, i) => {
       const col = i % 3;
       const lin = Math.floor(i / 3);
-      pos[c.id] = { x: padX + col * colGap, y: yAtual + lin * rowGap };
+      pos[c.id] = { x: padX + offsetProvas + col * colGap, y: yAtual + lin * rowGap };
     });
     if (provas.length) {
-      yAtual += Math.ceil(provas.length / 3) * rowGap + 24;
+      yAtual += Math.ceil(provas.length / 3) * rowGap;
     }
 
+    // Post-its abaixo com respiro amplo e leve variação horizontal
+    const offsetPostits = 36;
     postits.forEach((c, i) => {
       const col = i % 3;
       const lin = Math.floor(i / 3);
-      pos[c.id] = { x: padX + col * colGap, y: yAtual + lin * rowGap };
+      pos[c.id] = { x: padX + offsetPostits + col * colGap, y: yAtual + lin * rowGap };
     });
 
     return pos;
@@ -349,7 +356,7 @@
   function centroTachinha(posMap, cardId) {
     const p = posMap[cardId];
     if (!p) return null;
-    return { x: p.x + CARD_W / 2, y: p.y + 4 };
+    return { x: p.x + CARD_W / 2, y: p.y + 2 };
   }
 
   function aplicarPosicaoRemota(cardId, x, y) {
@@ -371,38 +378,57 @@
     }
   }
 
-  function desenharCurva(ctx, nos, cor, alpha, sombra) {
+  function trazarCaminhoCorda(ctx, nos, offsetY) {
+    ctx.beginPath();
+    ctx.moveTo(nos[0].x, nos[0].y + offsetY);
+    for (let i = 1; i < nos.length - 1; i++) {
+      const mx = (nos[i].x + nos[i + 1].x) / 2;
+      const my = (nos[i].y + nos[i + 1].y) / 2 + offsetY;
+      ctx.quadraticCurveTo(nos[i].x, nos[i].y + offsetY, mx, my);
+    }
+    ctx.lineTo(nos[nos.length - 1].x, nos[nos.length - 1].y + offsetY);
+  }
+
+  function desenharCurva(ctx, nos, cor, corTextura, corSombra, alpha, sombra) {
     if (!nos || nos.length < 2) return;
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+
+    // Sombra suave projetada no mural abaixo da curva
     if (sombra) {
-      ctx.globalAlpha = alpha * 0.22;
-      ctx.strokeStyle = "#000000";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(nos[0].x, nos[0].y + 4);
-      for (let i = 1; i < nos.length - 1; i++) {
-        const mx = (nos[i].x + nos[i + 1].x) / 2;
-        const my = (nos[i].y + nos[i + 1].y) / 2 + 4;
-        ctx.quadraticCurveTo(nos[i].x, nos[i].y + 4, mx, my);
-      }
-      ctx.lineTo(nos[nos.length - 1].x, nos[nos.length - 1].y + 4);
+      ctx.globalAlpha = alpha * 0.2;
+      ctx.strokeStyle = corSombra;
+      ctx.lineWidth = 4.6;
+      trazarCaminhoCorda(ctx, nos, 6);
       ctx.stroke();
     }
 
+    // Fio principal
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = cor;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(nos[0].x, nos[0].y);
-    for (let i = 1; i < nos.length - 1; i++) {
-      const mx = (nos[i].x + nos[i + 1].x) / 2;
-      const my = (nos[i].y + nos[i + 1].y) / 2;
-      ctx.quadraticCurveTo(nos[i].x, nos[i].y, mx, my);
-    }
-    ctx.lineTo(nos[nos.length - 1].x, nos[nos.length - 1].y);
+    ctx.lineWidth = 2.8;
+    trazarCaminhoCorda(ctx, nos, 0);
     ctx.stroke();
+
+    // Textura sutil de barbante trançado
+    ctx.globalAlpha = alpha * 0.32;
+    ctx.strokeStyle = corTextura;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+    trazarCaminhoCorda(ctx, nos, -0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Relevo sutil das pontas presas nas tachinhas
+    [nos[0], nos[nos.length - 1]].forEach(pt => {
+      ctx.globalAlpha = alpha * 0.25;
+      ctx.fillStyle = corSombra;
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y + 3, 6, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
     ctx.restore();
   }
 
@@ -431,6 +457,8 @@
     const estilo = getComputedStyle(document.documentElement);
     const corFio = (estilo.getPropertyValue("--desafio") || estilo.getPropertyValue("--acc") || "#b54b3c").trim();
     const corPonto = (estilo.getPropertyValue("--line") || "#555555").trim();
+    const corTextura = (estilo.getPropertyValue("--s1") || "#ffffff").trim();
+    const corSombra = (estilo.getPropertyValue("--ink") || "#000000").trim();
     const reduzido = prefereMenosMovimento();
 
     // Grade pontilhada sutil no fundo do Canvas
@@ -459,7 +487,7 @@
       if (v > maxVel) maxVel = v;
 
       const conectadoFoco = !focoId || fio.de === focoId || fio.para === focoId;
-      desenharCurva(ctx, nos, corFio, conectadoFoco ? 0.92 : 0.16, true);
+      desenharCurva(ctx, nos, corFio, corTextura, corSombra, conectadoFoco ? 0.94 : 0.16, true);
 
       const tagEl = q.etiquetasEls.get(fio.id);
       if (tagEl) {
@@ -476,7 +504,7 @@
       if (pA) {
         if (!q.cordaAtiva) q.cordaAtiva = criarCorda(pA.x, pA.y, q.fioArrastando.x, q.fioArrastando.y);
         passoVerlet(q.cordaAtiva, pA.x, pA.y, q.fioArrastando.x, q.fioArrastando.y, reduzido);
-        desenharCurva(ctx, q.cordaAtiva, corFio, 0.95, true);
+        desenharCurva(ctx, q.cordaAtiva, corFio, corTextura, corSombra, 0.95, true);
         maxVel = 1;
       }
     } else {
@@ -489,7 +517,7 @@
       if (pA) {
         if (!q.cordaRemota) q.cordaRemota = criarCorda(pA.x, pA.y, q.fioRemoto.x, q.fioRemoto.y);
         passoVerlet(q.cordaRemota, pA.x, pA.y, q.fioRemoto.x, q.fioRemoto.y, reduzido);
-        desenharCurva(ctx, q.cordaRemota, corFio, 0.7, true);
+        desenharCurva(ctx, q.cordaRemota, corFio, corTextura, corSombra, 0.72, true);
         maxVel = 1;
       }
     } else {
@@ -646,12 +674,30 @@
     const camadaEtiquetas = el("div", "inv-vivo-etiquetas");
     palco.appendChild(camadaEtiquetas);
 
-    let zoom = 0.88;
-    let panX = 0;
-    let panY = 0;
+    const chaveCam = `${salaAtiva || ""}:${casoAtivo || ""}`;
+    const camSalva = cameraPorCaso.get(chaveCam) || null;
+    let zoom = camSalva ? camSalva.zoom : 0.78;
+    let panX = camSalva ? camSalva.panX : 0;
+    let panY = camSalva ? camSalva.panY : 0;
+
+    function salvarCamera() {
+      cameraPorCaso.set(chaveCam, { zoom, panX, panY });
+    }
 
     function aplicarTransform() {
       palco.style.transform = `translate3d(${Math.round(panX)}px, ${Math.round(panY)}px, 0) scale(${zoom})`;
+      salvarCamera();
+    }
+
+    function expandirMundoSePreciso(x, y) {
+      const novoW = Math.max(quadroAtivo ? quadroAtivo.larguraMundo : maxX, x + CARD_W + 80);
+      const novoH = Math.max(quadroAtivo ? quadroAtivo.alturaMundo : maxY, y + CARD_H_EST + 80);
+      if (quadroAtivo && (novoW > quadroAtivo.larguraMundo || novoH > quadroAtivo.alturaMundo)) {
+        quadroAtivo.larguraMundo = novoW;
+        quadroAtivo.alturaMundo = novoH;
+        palco.style.width = `${novoW}px`;
+        palco.style.height = `${novoH}px`;
+      }
     }
 
     function enquadrar() {
@@ -782,6 +828,7 @@
       pinBtn.addEventListener("pointerdown", ev => {
         ev.stopPropagation();
         ev.preventDefault();
+        arrastandoLocal = true;
         const pt = telaParaMundo(ev.clientX, ev.clientY);
         if (quadroAtivo) quadroAtivo.fioArrastando = { de: cardId, x: pt.x, y: pt.y };
         acordarFisica();
@@ -799,6 +846,7 @@
         if (!quadroAtivo || !quadroAtivo.fioArrastando || quadroAtivo.fioArrastando.de !== cardId) return;
         const pt = telaParaMundo(ev.clientX, ev.clientY);
         quadroAtivo.fioArrastando = null;
+        arrastandoLocal = false;
         enviarBroadcast("wire-end", {});
         // Encontra cartão sob o ponto solto
         let alvo = null;
@@ -848,6 +896,7 @@
           dy: pt.y - posicoes[cardId].y,
           moveu: false
         };
+        arrastandoLocal = true;
         card.classList.add("arrastando");
         try { card.setPointerCapture(ev.pointerId); } catch (_) { }
       });
@@ -857,6 +906,7 @@
         const nx = Math.max(8, Math.round(pt.x - drag.dx));
         const ny = Math.max(12, Math.round(pt.y - drag.dy));
         posicoes[cardId] = { x: nx, y: ny };
+        expandirMundoSePreciso(nx, ny);
         card.style.left = `${nx}px`;
         card.style.top = `${ny}px`;
         drag.moveu = true;
@@ -867,10 +917,13 @@
         if (!drag) return;
         const moveu = drag.moveu;
         drag = null;
+        arrastandoLocal = false;
         card.classList.remove("arrastando");
         if (moveu) {
           acordarFisica();
-          await salvarQuadro({ ...quadro, posicoes });
+          const imAtual = getImersao();
+          const qAtual = (imAtual && imAtual.quadro) || quadro;
+          await salvarQuadro({ ...qAtual, posicoes: { ...(qAtual.posicoes || {}), ...posicoes } });
         }
       };
       card.addEventListener("pointerup", soltarCartao);
@@ -892,13 +945,7 @@
       pinBtn.setAttribute("aria-label", `Puxar fio de ${s.nome || "suspeito"}`);
       card.appendChild(pinBtn);
 
-      const topoC = el("div", "inv-q-card-topo");
-      topoC.appendChild(criarAvatarResiliente(s));
-      const meta = el("div", "inv-q-card-meta");
-      meta.appendChild(el("span", "inv-q-tipo", "SUSPEITO"));
-      meta.appendChild(el("strong", "inv-q-nome", s.nome || "Suspeito"));
-      topoC.appendChild(meta);
-
+      const acSusp = el("div", "inv-vivo-card-acoes");
       const btnFoco = el("button", "inv-vivo-foco-btn");
       btnFoco.type = "button";
       btnFoco.setAttribute("aria-label", `Holofote em ${s.nome || "suspeito"}`);
@@ -908,7 +955,15 @@
         focoId = focoId === cid ? null : cid;
         if (typeof cfg.renderizar === "function") cfg.renderizar();
       });
-      topoC.appendChild(btnFoco);
+      acSusp.appendChild(btnFoco);
+      card.appendChild(acSusp);
+
+      const topoC = el("div", "inv-q-card-topo");
+      topoC.appendChild(criarAvatarResiliente(s));
+      const meta = el("div", "inv-q-card-meta");
+      meta.appendChild(el("span", "inv-q-tipo", "SUSPEITO"));
+      meta.appendChild(el("strong", "inv-q-nome", s.nome || "Suspeito"));
+      topoC.appendChild(meta);
       card.appendChild(topoC);
 
       const sel = document.createElement("select");
@@ -944,8 +999,6 @@
       pinBtn.setAttribute("aria-label", `Puxar fio de ${rotulo}`);
       card.appendChild(pinBtn);
 
-      const cab = el("div", "inv-q-card-cab");
-      cab.appendChild(el("span", "inv-q-tipo", c.tipo === "postit" ? `POST-IT · ${getNomeDe(c.autor)}` : "PROVA"));
       const acCard = el("div", "inv-vivo-card-acoes");
       const btnFoco = el("button", "inv-vivo-foco-btn");
       btnFoco.type = "button";
@@ -956,9 +1009,10 @@
         focoId = focoId === c.id ? null : c.id;
         if (typeof cfg.renderizar === "function") cfg.renderizar();
       });
-      const btnRem = el("button", "linkbtn inv-q-rem", "x");
+      const btnRem = el("button", "inv-vivo-foco-btn inv-vivo-rem-btn");
       btnRem.type = "button";
       btnRem.setAttribute("aria-label", "Remover cartão");
+      btnRem.appendChild(icone("x", 14));
       btnRem.addEventListener("click", async ev => {
         ev.stopPropagation();
         const novosCartoes = cartoes.filter(x => x.id !== c.id);
@@ -968,7 +1022,10 @@
         if (typeof cfg.renderizar === "function") cfg.renderizar();
       });
       acCard.append(btnFoco, btnRem);
-      cab.appendChild(acCard);
+      card.appendChild(acCard);
+
+      const cab = el("div", "inv-q-card-cab");
+      cab.appendChild(el("span", "inv-q-tipo", c.tipo === "postit" ? `POST-IT · ${getNomeDe(c.autor)}` : "PROVA"));
       card.appendChild(cab);
 
       if (c.tipo !== "postit") card.appendChild(el("strong", "inv-q-nome", c.titulo || "Prova"));
@@ -1094,7 +1151,8 @@
     };
 
     requestAnimationFrame(() => {
-      enquadrar();
+      if (camSalva) aplicarTransform();
+      else enquadrar();
       acordarFisica();
     });
   }
@@ -2122,6 +2180,7 @@
     },
     conectarCaso,
     desconectar,
+    estaArrastando() { return arrastandoLocal; },
     getEstadoExtra() { return estadoExtra; },
     salvarExtra,
     renderizarQuadroVivo,

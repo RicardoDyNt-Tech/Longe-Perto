@@ -8,7 +8,7 @@
   let casoAtivo = null;
   let estadoImersao = {
     grifos: {},
-    quadro: { cartoes: [], fios: [], status_suspeitos: {} },
+    quadro: { cartoes: [], fios: [], status_suspeitos: {}, posicoes: {} },
     delegado_historico: []
   };
   let docAbertoAtual = null;
@@ -51,9 +51,11 @@
     const grifos = row && row.grifos && typeof row.grifos === "object" ? row.grifos : {};
     const qRaw = row && row.quadro && typeof row.quadro === "object" ? row.quadro : {};
     const quadro = {
+      ...qRaw,
       cartoes: Array.isArray(qRaw.cartoes) ? qRaw.cartoes : [],
       fios: Array.isArray(qRaw.fios) ? qRaw.fios : [],
-      status_suspeitos: qRaw.status_suspeitos && typeof qRaw.status_suspeitos === "object" ? qRaw.status_suspeitos : {}
+      status_suspeitos: qRaw.status_suspeitos && typeof qRaw.status_suspeitos === "object" ? qRaw.status_suspeitos : {},
+      posicoes: qRaw.posicoes && typeof qRaw.posicoes === "object" ? qRaw.posicoes : {}
     };
     const delegado_historico = Array.isArray(row && row.delegado_historico) ? row.delegado_historico : [];
     return { grifos, quadro, delegado_historico };
@@ -72,7 +74,7 @@
     modoGrifoAtivo = false;
     estadoImersao = {
       grifos: {},
-      quadro: { cartoes: [], fios: [], status_suspeitos: {} },
+      quadro: { cartoes: [], fios: [], status_suspeitos: {}, posicoes: {} },
       delegado_historico: []
     };
   }
@@ -120,6 +122,9 @@
             }
             if (dlgDelegadoEl && dlgDelegadoEl.open) {
               renderizarConteudoDelegado();
+            }
+            if (window.InvFase2 && typeof window.InvFase2.estaArrastando === "function" && window.InvFase2.estaArrastando()) {
+              return;
             }
             if (typeof cfg.aoAtualizarImersao === "function") {
               cfg.aoAtualizarImersao();

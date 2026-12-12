@@ -1785,8 +1785,8 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-q-avatar-ini{font-family:var(--f-serif); font-size:var(--t-sec); font-weight:500; color:var(--ink)}
 .inv-q-card-meta{display:flex; flex-direction:column; min-width:0}
 .inv-q-tipo{font-size:var(--t-rotulo); color:var(--muted); letter-spacing:.04em; text-transform:uppercase}
-.inv-q-nome{font-size:var(--t-sec); font-weight:500; color:var(--ink); line-height:1.25; word-break:break-word}
-.inv-q-resumo{margin:0; font-size:var(--t-rotulo); color:var(--muted); line-height:1.35; word-break:break-word}
+.inv-q-nome{font-size:var(--t-sec); font-weight:500; color:var(--ink); line-height:1.25; word-break:normal; overflow-wrap:break-word}
+.inv-q-resumo{margin:0; font-size:var(--t-rotulo); color:var(--muted); line-height:1.35; word-break:normal; overflow-wrap:break-word}
 .inv-q-status-sel{width:100%; font-size:var(--t-rotulo); padding:4px 6px; min-height:30px}
 .inv-q-rem{font-size:var(--t-rotulo); color:var(--muted); padding:0; min-height:0; width:auto; flex-shrink:0}
 .inv-q-fio-form{display:flex; flex-direction:column; gap:var(--esp-2); padding:var(--esp-3); border-radius:var(--r-b); border:1px solid var(--desafio); background:var(--s1)}
@@ -1850,14 +1850,15 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-vivo-palco{position:absolute; top:0; left:0; transform-origin:0 0}
 .inv-vivo-canvas{position:absolute; inset:0; pointer-events:none; z-index:2}
 .inv-vivo-etiquetas{position:absolute; inset:0; pointer-events:none; z-index:3}
-.inv-vivo-card{position:absolute; width:148px; z-index:1; padding:14px 10px 10px; transform:rotate(var(--inv-tilt, 0deg)); transition:opacity .2s ease; cursor:grab}
+.inv-vivo-card{position:absolute; width:184px; z-index:1; padding:18px 10px 10px; transform:rotate(var(--inv-tilt, 0deg)); transition:opacity .2s ease; cursor:grab}
 .inv-vivo-card.arrastando{transform:rotate(0deg) scale(1.03); z-index:5; cursor:grabbing; border-color:var(--acc)}
 .inv-vivo-card.inv-vivo-anim{transition:left .32s ease, top .32s ease, transform .15s ease}
 .inv-vivo-card.inv-vivo-dim{opacity:.24}
 .inv-vivo-card.inv-vivo-focado{border:2px solid var(--acc)}
-.inv-vivo-pin{position:absolute; top:-8px; left:50%; transform:translateX(-50%); width:18px; height:18px; min-width:18px; min-height:18px; padding:0; border-radius:var(--r-full); background:var(--desafio); border:2px solid var(--s1); cursor:crosshair; z-index:4}
-.inv-vivo-card-acoes{display:flex; align-items:center; gap:4px}
+.inv-vivo-pin{position:absolute; top:-9px; left:50%; transform:translateX(-50%); width:18px; height:18px; min-width:18px; min-height:18px; padding:0; border-radius:var(--r-full); background:var(--desafio); border:2px solid var(--s1); outline:1px solid var(--line); cursor:crosshair; z-index:4}
+.inv-vivo-card-acoes{position:absolute; top:6px; right:6px; display:flex; align-items:center; gap:4px; z-index:3}
 .inv-vivo-foco-btn{width:24px; height:24px; min-width:24px; min-height:24px; padding:0; border-radius:var(--r-full); border:1px solid var(--line); background:var(--s2); color:var(--muted); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0}
+.inv-vivo-rem-btn{color:var(--muted)}
 .inv-vivo-etiqueta{position:absolute; transform:translate(-50%, -50%); pointer-events:auto; padding:2px 8px; min-height:22px; width:auto; border-radius:var(--r-full); border:1px solid var(--desafio); background:var(--s1); color:var(--ink); font-size:var(--t-rotulo); font-weight:500; white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis}
 .inv-vivo-etiqueta.inv-vivo-dim{opacity:.18}
 .inv-vivo-bar{position:absolute; left:8px; right:8px; bottom:8px; z-index:6; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; pointer-events:none}
