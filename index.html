@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="stylesheet" href="style.css?v=81">
+<link rel="stylesheet" href="style.css?v=82">
 <script>(function(){try{var t=localStorage.getItem("lp-tema");if(t==="noite"||t==="papel")document.documentElement.setAttribute("data-tema",t);}catch(e){}})();</script>
 </head>
 <body>
@@ -852,6 +852,25 @@
             <button type="button" class="tema-btn" data-tema-val="auto" aria-pressed="true">Automático</button>
             <button type="button" class="tema-btn" data-tema-val="noite" aria-pressed="false">Noite</button>
             <button type="button" class="tema-btn" data-tema-val="papel" aria-pressed="false">Papel</button>
+          </div>
+        </section>
+        <section class="perfil-bloco" id="perfilSensorial" aria-labelledby="perfilSensorialTitulo">
+          <h3 class="casa-h3" id="perfilSensorialTitulo">Toque e som</h3>
+          <div class="perfil-sens-lista">
+            <div class="perfil-sens-item">
+              <div class="perfil-sens-txt">
+                <strong>Vibração tátil</strong>
+                <span class="config-dica">Toques curtos ao virar cartas, girar a roleta e pregar pistas.</span>
+              </div>
+              <button type="button" class="tema-btn" id="btnPrefHaptica" aria-pressed="true">Ligada</button>
+            </div>
+            <div class="perfil-sens-item">
+              <div class="perfil-sens-txt">
+                <strong>Micro-sons</strong>
+                <span class="config-dica">Desligado por padrão para não atrapalhar a chamada.</span>
+              </div>
+              <button type="button" class="tema-btn" id="btnPrefSom" aria-pressed="false">Desligado</button>
+            </div>
           </div>
         </section>
         <section class="perfil-bloco" id="meuManual" aria-labelledby="meuManualTitulo">
@@ -2034,6 +2053,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js?v=59"></script>
 <script src="conquistas.js?v=60"></script>
+<script src="core/estado.js?v=1"></script>
+<script src="core/broadcast.js?v=1"></script>
+<script src="core/sensorial.js?v=1"></script>
 <script src="jogos/catalogo.js?v=5"></script>
 <script src="jogos/hub.js?v=5"></script>
 <script src="jogos/adivinhe-o-traco.js?v=1"></script>
@@ -2054,7 +2076,7 @@
 <script src="jogos/cronica-interativa.js?v=1"></script>
 <script src="investigacao-imersao.js?v=5"></script>
 <script src="investigacao-fase2.js?v=3"></script>
-<script src="app.js?v=81"></script>
+<script src="app.js?v=82"></script>
 <script src="nativo.js?v=59"></script>
 <script>
   if ("serviceWorker" in navigator && location.protocol !== "file:") {

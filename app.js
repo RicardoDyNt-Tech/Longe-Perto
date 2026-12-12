@@ -1608,6 +1608,8 @@
     $("convidarWa").href = "https://wa.me/?text=" + encodeURIComponent(convite);
 
     if (canal) sb.removeChannel(canal);
+    if (window.LPCoreBroadcast) window.LPCoreBroadcast.conectar(sb, c, idx);
+    if (window.LPCoreEstado) window.LPCoreEstado.notificar("sala", { codigo: c, eu: idx });
     presentes = new Set(); presencaPronta = false;
     canal = sb.channel("sala-" + c, { config: { presence: { key: String(idx) } } })
       .on("presence", { event: "sync" }, () => sincronizarPresenca(c))
@@ -2212,18 +2214,26 @@
   function mostrarVista(nome) {
     if (nome === "vJogos" && !permitido("jogos")) nome = "jogo";
     if (!(estado && estado.fixa) && nome !== "vInvestigacao" && nome !== "vJogos") nome = "jogo";   // sala comum: só o jogo (e Investigação/Jogos)
-    vista = nome;
-    if (estado) conferirCelular(estado);
-    if (estado) setTimeout(() => estado && desenharModosHoje(estado), 0);
-    const naCasa = nome !== "jogo";
-    $("telaCasa").hidden = !naCasa;
-    $("telaJogo").hidden = naCasa;
-    document.body.classList.toggle("vista-casa", naCasa);
-    $("casaGrade").hidden = !(estado && estado.fixa) || nome !== "casa";
-    VISTAS_CASA.forEach(v => { if ($(v)) $(v).hidden = v !== nome; });
-    const aba = ABAS[nome] || "abaCasa";   // as vistas do "Mais" moram no Início
-    [...new Set(Object.values(ABAS))].forEach(id => $(id).setAttribute("aria-current", id === aba ? "page" : "false"));
-    desenharNav();
+    const mudou = vista !== nome;
+    const executarTroca = () => {
+      vista = nome;
+      if (estado) conferirCelular(estado);
+      if (estado) setTimeout(() => estado && desenharModosHoje(estado), 0);
+      const naCasa = nome !== "jogo";
+      $("telaCasa").hidden = !naCasa;
+      $("telaJogo").hidden = naCasa;
+      document.body.classList.toggle("vista-casa", naCasa);
+      $("casaGrade").hidden = !(estado && estado.fixa) || nome !== "casa";
+      VISTAS_CASA.forEach(v => { if ($(v)) $(v).hidden = v !== nome; });
+      const aba = ABAS[nome] || "abaCasa";   // as vistas do "Mais" moram no Início
+      [...new Set(Object.values(ABAS))].forEach(id => $(id).setAttribute("aria-current", id === aba ? "page" : "false"));
+      desenharNav();
+    };
+    if (mudou && window.LPSensorial && typeof window.LPSensorial.transicao === "function") {
+      window.LPSensorial.transicao(executarTroca);
+    } else {
+      executarTroca();
+    }
     if (estado) desenharCasa(estado);
     if (nome === "vSemana") desenharSemana();
     if (nome === "vAlbum") desenharAlbum();
@@ -10942,7 +10952,55 @@
             invAbrirTrava(t);
           }
         };
-        if (window.InvImersao) {
+        if (window.LPCoreEstado) {
+    window.LPCoreEstado.vincular({
+      getSb: () => sb,
+      getSala: () => codigo,
+      getEu: () => eu,
+      getEstado: () => estado,
+      getConfig: () => config,
+      juntos: () => juntos(),
+      parceiroOnline: () => presencaPronta && presentes.has(String(1 - eu)),
+      permitido: (rec, nv) => permitido(rec, nv),
+      euNome: () => nomeDe(eu),
+      outroNome: () => nomeDe(1 - eu)
+    });
+  }
+
+  if (window.LPSensorial) {
+    const atualizarSensorialUI = () => {
+      const bHap = $("btnPrefHaptica");
+      const bSom = $("btnPrefSom");
+      if (bHap) {
+        const on = window.LPSensorial.hapticaAtiva();
+        bHap.setAttribute("aria-pressed", on ? "true" : "false");
+        bHap.textContent = on ? "Ligada" : "Desligada";
+      }
+      if (bSom) {
+        const on = window.LPSensorial.somAtivo();
+        bSom.setAttribute("aria-pressed", on ? "true" : "false");
+        bSom.textContent = on ? "Ligado" : "Desligado";
+      }
+    };
+    atualizarSensorialUI();
+    if ($("btnPrefHaptica")) {
+      $("btnPrefHaptica").addEventListener("click", () => {
+        window.LPSensorial.setHaptica(!window.LPSensorial.hapticaAtiva());
+        atualizarSensorialUI();
+      });
+    }
+    if ($("btnPrefSom")) {
+      $("btnPrefSom").addEventListener("click", () => {
+        window.LPSensorial.setSom(!window.LPSensorial.somAtivo());
+        atualizarSensorialUI();
+      });
+    }
+    ["dlgInvDoc", "dlgInvTrava", "dlgInvNota", "dlgInvAcusacao"].forEach(id => {
+      if ($(id)) window.LPSensorial.ativarArrasteFechar($(id));
+    });
+  }
+
+  if (window.InvImersao) {
           grp.appendChild(window.InvImersao.criarCartaoEnvelopeLacrado(t, rest, aoAbrir));
         } else {
           const item = el("button", "inv-doc-item");
@@ -11087,7 +11145,55 @@
     }
 
     dlg.appendChild(acoes);
-    if (window.InvImersao) {
+    if (window.LPCoreEstado) {
+    window.LPCoreEstado.vincular({
+      getSb: () => sb,
+      getSala: () => codigo,
+      getEu: () => eu,
+      getEstado: () => estado,
+      getConfig: () => config,
+      juntos: () => juntos(),
+      parceiroOnline: () => presencaPronta && presentes.has(String(1 - eu)),
+      permitido: (rec, nv) => permitido(rec, nv),
+      euNome: () => nomeDe(eu),
+      outroNome: () => nomeDe(1 - eu)
+    });
+  }
+
+  if (window.LPSensorial) {
+    const atualizarSensorialUI = () => {
+      const bHap = $("btnPrefHaptica");
+      const bSom = $("btnPrefSom");
+      if (bHap) {
+        const on = window.LPSensorial.hapticaAtiva();
+        bHap.setAttribute("aria-pressed", on ? "true" : "false");
+        bHap.textContent = on ? "Ligada" : "Desligada";
+      }
+      if (bSom) {
+        const on = window.LPSensorial.somAtivo();
+        bSom.setAttribute("aria-pressed", on ? "true" : "false");
+        bSom.textContent = on ? "Ligado" : "Desligado";
+      }
+    };
+    atualizarSensorialUI();
+    if ($("btnPrefHaptica")) {
+      $("btnPrefHaptica").addEventListener("click", () => {
+        window.LPSensorial.setHaptica(!window.LPSensorial.hapticaAtiva());
+        atualizarSensorialUI();
+      });
+    }
+    if ($("btnPrefSom")) {
+      $("btnPrefSom").addEventListener("click", () => {
+        window.LPSensorial.setSom(!window.LPSensorial.somAtivo());
+        atualizarSensorialUI();
+      });
+    }
+    ["dlgInvDoc", "dlgInvTrava", "dlgInvNota", "dlgInvAcusacao"].forEach(id => {
+      if ($(id)) window.LPSensorial.ativarArrasteFechar($(id));
+    });
+  }
+
+  if (window.InvImersao) {
       window.InvImersao.prepararDocumentoAberto(dlg, corpo, acoes, doc);
     }
     if (window.InvFase2) {
@@ -11879,6 +11985,54 @@
       } else {
         mostrarVista(estado && estado.fixa ? "casa" : "jogo");
       }
+    });
+  }
+
+  if (window.LPCoreEstado) {
+    window.LPCoreEstado.vincular({
+      getSb: () => sb,
+      getSala: () => codigo,
+      getEu: () => eu,
+      getEstado: () => estado,
+      getConfig: () => config,
+      juntos: () => juntos(),
+      parceiroOnline: () => presencaPronta && presentes.has(String(1 - eu)),
+      permitido: (rec, nv) => permitido(rec, nv),
+      euNome: () => nomeDe(eu),
+      outroNome: () => nomeDe(1 - eu)
+    });
+  }
+
+  if (window.LPSensorial) {
+    const atualizarSensorialUI = () => {
+      const bHap = $("btnPrefHaptica");
+      const bSom = $("btnPrefSom");
+      if (bHap) {
+        const on = window.LPSensorial.hapticaAtiva();
+        bHap.setAttribute("aria-pressed", on ? "true" : "false");
+        bHap.textContent = on ? "Ligada" : "Desligada";
+      }
+      if (bSom) {
+        const on = window.LPSensorial.somAtivo();
+        bSom.setAttribute("aria-pressed", on ? "true" : "false");
+        bSom.textContent = on ? "Ligado" : "Desligado";
+      }
+    };
+    atualizarSensorialUI();
+    if ($("btnPrefHaptica")) {
+      $("btnPrefHaptica").addEventListener("click", () => {
+        window.LPSensorial.setHaptica(!window.LPSensorial.hapticaAtiva());
+        atualizarSensorialUI();
+      });
+    }
+    if ($("btnPrefSom")) {
+      $("btnPrefSom").addEventListener("click", () => {
+        window.LPSensorial.setSom(!window.LPSensorial.somAtivo());
+        atualizarSensorialUI();
+      });
+    }
+    ["dlgInvDoc", "dlgInvTrava", "dlgInvNota", "dlgInvAcusacao"].forEach(id => {
+      if ($(id)) window.LPSensorial.ativarArrasteFechar($(id));
     });
   }
 
