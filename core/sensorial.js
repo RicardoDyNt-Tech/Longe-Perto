@@ -142,7 +142,12 @@
       return;
     }
     try {
-      document.startViewTransition(() => { fn(); });
+      const vt = document.startViewTransition(() => { fn(); });
+      if (vt) {
+        if (vt.ready) vt.ready.catch(() => {});
+        if (vt.finished) vt.finished.catch(() => {});
+        if (vt.updateCallbackDone) vt.updateCallbackDone.catch(() => {});
+      }
     } catch (_) {
       fn();
     }

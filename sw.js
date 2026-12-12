@@ -2,7 +2,7 @@
 // Página (navegação): rede primeiro, cache só sem internet — assim uma versão nova aparece ao recarregar.
 // Demais arquivos do site: stale-while-revalidate. Os links do index.html levam ?v=N, então versão nova = URL nova.
 // Nada fora deste site (Supabase, CDN do supabase-js, fontes) passa pelo cache.
-const CACHE = "lp-v4-30";
+const CACHE = "lp-v4-32";
 const ARQUIVOS = [
   "./",
   "index.html",
@@ -10,6 +10,7 @@ const ARQUIVOS = [
   "core/estado.js",
   "core/broadcast.js",
   "core/sensorial.js",
+  "core/presenca-vd.js",
   "investigacao-imersao.js",
   "investigacao-fase2.js",
   "app.js",

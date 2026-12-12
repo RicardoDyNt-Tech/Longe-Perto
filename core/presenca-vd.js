@@ -169,11 +169,236 @@
     setTimeout(() => cardEl.classList.remove("virando-3d"), 620);
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 2.3 — Presença Viva: "Mãos Juntas" ao vivo (halo sincronizado + batida dupla)
+  // ---------------------------------------------------------------------------
+  let dlgMaosEl = null;
+  let maosBroadcastOff = null;
+  let pulsoTimer = null;
+  let relogioTimer = null;
+
+  function garantirDialogMaos() {
+    if (dlgMaosEl && document.body.contains(dlgMaosEl)) return dlgMaosEl;
+    let dlg = document.getElementById("dlgMaosViva");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "dlgMaosViva";
+      dlg.className = "dlg maos-viva-dlg";
+      dlg.setAttribute("aria-labelledby", "maosVivaTitulo");
+      document.body.appendChild(dlg);
+      if (window.LPSensorial && typeof window.LPSensorial.ativarArrasteFechar === "function") {
+        window.LPSensorial.ativarArrasteFechar(dlg);
+      }
+    }
+    dlgMaosEl = dlg;
+    return dlg;
+  }
+
+  function abrirMaosJuntasAoVivo() {
+    const dlg = garantirDialogMaos();
+    dlg.textContent = "";
+
+    const outroNome = window.LPCoreEstado && typeof window.LPCoreEstado.outroNome === "function"
+      ? window.LPCoreEstado.outroNome()
+      : "seu par";
+
+    const topo = document.createElement("div");
+    topo.className = "inv-leitor-topo";
+    const titWrap = document.createElement("div");
+    titWrap.className = "inv-del-topo-tit";
+    const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    ic.setAttribute("class", "icone icone-18");
+    ic.setAttribute("aria-hidden", "true");
+    const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    u.setAttribute("href", "icones.svg#heart-handshake");
+    ic.appendChild(u);
+    const h = document.createElement("h3");
+    h.id = "maosVivaTitulo";
+    h.className = "inv-doc-box-titulo";
+    h.textContent = "Mãos juntas";
+    titWrap.append(ic, h);
+
+    const btnFechar = document.createElement("button");
+    btnFechar.type = "button";
+    btnFechar.className = "linkbtn";
+    btnFechar.textContent = "Fechar";
+    btnFechar.addEventListener("click", () => dlg.close());
+    topo.append(titWrap, btnFechar);
+    dlg.appendChild(topo);
+
+    const statusEl = document.createElement("p");
+    statusEl.className = "maos-viva-status";
+    statusEl.setAttribute("aria-live", "polite");
+    statusEl.textContent = "Encoste e segure o dedo na tela";
+    dlg.appendChild(statusEl);
+
+    const pad = document.createElement("div");
+    pad.className = "maos-viva-pad";
+    pad.setAttribute("role", "application");
+    pad.setAttribute("aria-label", "Área tátil Mãos juntas");
+
+    const haloEu = document.createElement("span");
+    haloEu.className = "maos-viva-halo eu";
+    haloEu.hidden = true;
+
+    const haloOutro = document.createElement("span");
+    haloOutro.className = "maos-viva-halo outro";
+    haloOutro.hidden = true;
+
+    const fusaoEl = document.createElement("span");
+    fusaoEl.className = "maos-viva-fusao";
+    fusaoEl.hidden = true;
+
+    const tempoEl = document.createElement("span");
+    tempoEl.className = "maos-viva-tempo";
+    tempoEl.hidden = true;
+
+    pad.append(haloOutro, haloEu, fusaoEl, tempoEl);
+    dlg.appendChild(pad);
+
+    let euPt = { ativo: false, x: 0.5, y: 0.5 };
+    let outroPt = { ativo: false, x: 0.5, y: 0.5 };
+    let fundidos = false;
+    let fundidosDesde = 0;
+
+    function pararPulsos() {
+      if (pulsoTimer) { clearInterval(pulsoTimer); pulsoTimer = null; }
+      if (relogioTimer) { clearInterval(relogioTimer); relogioTimer = null; }
+    }
+
+    function atualizarUI() {
+      haloEu.hidden = !euPt.ativo;
+      if (euPt.ativo) {
+        haloEu.style.left = `${(euPt.x * 100).toFixed(1)}%`;
+        haloEu.style.top = `${(euPt.y * 100).toFixed(1)}%`;
+      }
+      haloOutro.hidden = !outroPt.ativo;
+      if (outroPt.ativo) {
+        haloOutro.style.left = `${(outroPt.x * 100).toFixed(1)}%`;
+        haloOutro.style.top = `${(outroPt.y * 100).toFixed(1)}%`;
+      }
+
+      const dist = (euPt.ativo && outroPt.ativo)
+        ? Math.hypot(euPt.x - outroPt.x, euPt.y - outroPt.y)
+        : 1;
+      const agoraFundidos = euPt.ativo && outroPt.ativo && dist <= 0.18;
+
+      if (agoraFundidos) {
+        const mx = ((euPt.x + outroPt.x) / 2) * 100;
+        const my = ((euPt.y + outroPt.y) / 2) * 100;
+        fusaoEl.hidden = false;
+        fusaoEl.style.left = `${mx.toFixed(1)}%`;
+        fusaoEl.style.top = `${my.toFixed(1)}%`;
+        pad.classList.add("fundidos");
+        statusEl.textContent = "Mãos juntas";
+
+        if (!fundidos) {
+          fundidos = true;
+          fundidosDesde = Date.now();
+          vibrar("batidaDupla");
+          som("acerto");
+          pararPulsos();
+          pulsoTimer = setInterval(() => vibrar("batidaDupla"), 1300);
+          tempoEl.hidden = false;
+          tempoEl.textContent = "0:00";
+          relogioTimer = setInterval(() => {
+            const s = Math.floor((Date.now() - fundidosDesde) / 1000);
+            tempoEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+          }, 250);
+        }
+      } else {
+        if (fundidos) {
+          fundidos = false;
+          pararPulsos();
+        }
+        fusaoEl.hidden = true;
+        tempoEl.hidden = true;
+        pad.classList.remove("fundidos");
+        if (euPt.ativo && outroPt.ativo) {
+          statusEl.textContent = `Aproxime o dedo até encontrar ${outroNome}`;
+        } else if (euPt.ativo) {
+          statusEl.textContent = `Segurando… esperando ${outroNome} encostar`;
+        } else if (outroPt.ativo) {
+          statusEl.textContent = `${outroNome} está esperando seu toque`;
+        } else {
+          statusEl.textContent = "Encoste e segure o dedo na tela";
+        }
+      }
+    }
+
+    function enviarToque(ativo, x, y, imediato) {
+      if (!window.LPCoreBroadcast) return;
+      window.LPCoreBroadcast.enviar(
+        "maos-toque",
+        { ativo: !!ativo, x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) },
+        { throttleMs: imediato ? 0 : 33 }
+      );
+    }
+
+    function lerCoord(ev) {
+      const r = pad.getBoundingClientRect();
+      const x = Math.max(0.05, Math.min(0.95, (ev.clientX - r.left) / (r.width || 1)));
+      const y = Math.max(0.05, Math.min(0.95, (ev.clientY - r.top) / (r.height || 1)));
+      return { x, y };
+    }
+
+    pad.addEventListener("pointerdown", ev => {
+      ev.preventDefault();
+      const c = lerCoord(ev);
+      euPt = { ativo: true, x: c.x, y: c.y };
+      vibrar("toque");
+      atualizarUI();
+      enviarToque(true, c.x, c.y, true);
+      try { pad.setPointerCapture(ev.pointerId); } catch (_) { }
+    });
+
+    pad.addEventListener("pointermove", ev => {
+      if (!euPt.ativo) return;
+      const c = lerCoord(ev);
+      euPt.x = c.x;
+      euPt.y = c.y;
+      atualizarUI();
+      enviarToque(true, c.x, c.y, false);
+    });
+
+    const soltar = () => {
+      if (!euPt.ativo) return;
+      euPt.ativo = false;
+      atualizarUI();
+      enviarToque(false, euPt.x, euPt.y, true);
+    };
+    pad.addEventListener("pointerup", soltar);
+    pad.addEventListener("pointercancel", soltar);
+
+    if (maosBroadcastOff) { try { maosBroadcastOff(); } catch (_) { } maosBroadcastOff = null; }
+    if (window.LPCoreBroadcast) {
+      maosBroadcastOff = window.LPCoreBroadcast.ouvir("maos-toque", dados => {
+        if (!dados || typeof dados !== "object") return;
+        outroPt = {
+          ativo: !!dados.ativo,
+          x: typeof dados.x === "number" ? dados.x : 0.5,
+          y: typeof dados.y === "number" ? dados.y : 0.5
+        };
+        atualizarUI();
+      });
+    }
+
+    dlg.onclose = () => {
+      soltar();
+      pararPulsos();
+      if (maosBroadcastOff) { try { maosBroadcastOff(); } catch (_) { } maosBroadcastOff = null; }
+    };
+
+    atualizarUI();
+    if (!dlg.open) dlg.showModal();
+  }
+
   window.LPPresencaVD = {
     ativarRoletaFisica,
     notificarPinoRoleta,
     anunciarGiroBroadcast,
     animarViradaCarta3D,
+    abrirMaosJuntasAoVivo,
     prefereMenosMovimento
   };
 })();

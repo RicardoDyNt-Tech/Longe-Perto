@@ -3640,6 +3640,10 @@
       if (b) b.click();
     });
     if ($("atalhoMaos")) $("atalhoMaos").addEventListener("click", () => {
+      if (window.LPPresencaVD && typeof window.LPPresencaVD.abrirMaosJuntasAoVivo === "function") {
+        window.LPPresencaVD.abrirMaosJuntasAoVivo();
+        return;
+      }
       if ($("tudoBox")) $("tudoBox").open = true;
       if ($("casaCarinhos")) $("casaCarinhos").scrollIntoView({ behavior: "smooth", block: "center" });
     });

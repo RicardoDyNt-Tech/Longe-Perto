@@ -1929,4 +1929,15 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .card.virando-3d .carta-verso-3d{opacity:1}
 @keyframes cartaVirar3D{0%{transform:perspective(900px) rotateY(180deg) scale(.96)}60%{transform:perspective(900px) rotateY(-6deg) scale(1.01)}100%{transform:perspective(900px) rotateY(0deg) scale(1)}}
 @media (prefers-reduced-motion:reduce){.card.virando-3d{animation:none}}
+.maos-viva-dlg{width:min(380px, calc(100vw - 24px)); display:flex; flex-direction:column; gap:var(--esp-3)}
+.maos-viva-dlg:not([open]){display:none}
+.maos-viva-status{margin:0; font-size:var(--t-sec); color:var(--muted); text-align:center}
+.maos-viva-pad{position:relative; width:100%; height:300px; border-radius:var(--r-c); border:1px solid var(--line); background:var(--s2); overflow:hidden; touch-action:none; user-select:none}
+.maos-viva-pad.fundidos{border-color:var(--acc); background:var(--acc-soft)}
+.maos-viva-halo{position:absolute; width:76px; height:76px; border-radius:var(--r-full); transform:translate(-50%, -50%); pointer-events:none; border:2px solid var(--acc); background:var(--acc-soft)}
+.maos-viva-halo.outro{border-style:dashed; border-color:var(--ink)}
+.maos-viva-fusao{position:absolute; width:112px; height:112px; border-radius:var(--r-full); transform:translate(-50%, -50%); pointer-events:none; border:2px solid var(--acc); background:var(--acc-soft); animation:maosPulso 1.3s ease-in-out infinite}
+.maos-viva-tempo{position:absolute; left:50%; bottom:14px; transform:translateX(-50%); padding:4px 12px; border-radius:var(--r-full); border:1px solid var(--acc); background:var(--s1); color:var(--ink); font-size:var(--t-sec); font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none}
+@keyframes maosPulso{0%,100%{transform:translate(-50%, -50%) scale(.94); opacity:.78}50%{transform:translate(-50%, -50%) scale(1.08); opacity:1}}
+@media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}
