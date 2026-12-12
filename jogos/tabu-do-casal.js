@@ -175,7 +175,13 @@
         card.appendChild(el("p", "jogos-sub", `Ouça ${nomes[explicador]} explicar. Se escapar uma palavra proibida, toque na Buzina!`));
         const bBuz = el("button", "jogos-buzina-btn", "Buzina! Palavra proibida");
         bBuz.type = "button";
-        bBuz.addEventListener("click", () => encerrar("buzina", true));
+        bBuz.addEventListener("click", () => {
+          if (window.LPSensorial) {
+            window.LPSensorial.vibrar("alerta");
+            window.LPSensorial.som("carimbo");
+          }
+          encerrar("buzina", true);
+        });
         card.appendChild(bBuz);
       }
     } else if (fase === "revelado") {

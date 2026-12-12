@@ -11,6 +11,17 @@
   let callbackZerar = null;
   let refsShell = null;
 
+  const DURACOES_CONTINUOS = {
+    "adivinhe-o-traco": { unidade: "Rodada", opcoes: [[6, "6 rodadas"], [10, "10 rodadas"], [null, "Livre"]] },
+    "duelo-musical": { unidade: "Rodada", opcoes: [[6, "6 rodadas"], [10, "10 rodadas"], [null, "Livre"]] },
+    "leitura-labial": { unidade: "Rodada", opcoes: [[6, "6 rodadas"], [10, "10 rodadas"], [null, "Livre"]] },
+    "tabu-do-casal": { unidade: "Rodada", opcoes: [[6, "6 rodadas"], [10, "10 rodadas"], [null, "Livre"]] },
+    "dilemas-as-cegas": { unidade: "Rodada", opcoes: [[6, "6 rodadas"], [10, "10 rodadas"], [null, "Livre"]], sintonia: true },
+    "caca-ao-objeto": { unidade: "Rodada", opcoes: [[5, "Melhor de 5"], [7, "Melhor de 7"], [null, "Livre"]] },
+    "leilao-as-cegas": { unidade: "Item", opcoes: [[6, "6 itens"], [8, "8 itens"], [null, "Livre"]] },
+    "cronica-interativa": { unidade: "Cena", opcoes: [[8, "8 cenas"], [14, "14 cenas"], [null, "Livre"]] }
+  };
+
   function el(tag, cls, txt) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -92,6 +103,100 @@
     }
   }
 
+  function atualizarDuracaoEResumo() {
+    if (!refsShell || !partidaAtual || !jogoAtual) return;
+    const cfgDur = DURACOES_CONTINUOS[jogoAtual.id];
+    if (!cfgDur) {
+      if (refsShell.durWrap) refsShell.durWrap.hidden = true;
+      if (refsShell.resumoWrap) refsShell.resumoWrap.hidden = true;
+      if (refsShell.corpo) refsShell.corpo.hidden = false;
+      return;
+    }
+
+    const est = partidaAtual.estado || {};
+    const limite = typeof est.limite_rodadas === "number" ? est.limite_rodadas : null;
+    const rodada = Number(partidaAtual.rodada || 1);
+    const concluida = !!(limite && rodada > limite);
+
+    if (refsShell.durWrap) {
+      refsShell.durWrap.hidden = false;
+      refsShell.durWrap.textContent = "";
+
+      const prog = el("span", "jogos-dur-prog", limite
+        ? `${cfgDur.unidade} ${Math.min(rodada, limite)} de ${limite}`
+        : `${cfgDur.unidade} ${rodada} · Livre`);
+      refsShell.durWrap.appendChild(prog);
+
+      if (rodada <= 1 && !concluida) {
+        const chips = el("div", "jogos-dur-chips");
+        cfgDur.opcoes.forEach(([val, rot]) => {
+          const b = el("button", "jogos-chip jogos-dur-btn", rot);
+          b.type = "button";
+          b.setAttribute("aria-pressed", limite === val ? "true" : "false");
+          b.addEventListener("click", () => salvarEstado({ limite_rodadas: val }));
+          chips.appendChild(b);
+        });
+        refsShell.durWrap.appendChild(chips);
+      }
+    }
+
+    if (refsShell.resumoWrap && refsShell.corpo) {
+      refsShell.resumoWrap.hidden = !concluida;
+      refsShell.corpo.hidden = concluida;
+      if (concluida) {
+        const { nomes } = ctxDados();
+        const placar = partidaAtual.placar || {};
+        const p0 = Number(placar["0"] ?? placar.j0 ?? 0) || 0;
+        const p1 = Number(placar["1"] ?? placar.j1 ?? 0) || 0;
+        const n0 = (nomes && nomes[0]) || "Jogador 1";
+        const n1 = (nomes && nomes[1]) || "Jogador 2";
+
+        refsShell.resumoWrap.textContent = "";
+        const card = el("div", "jogos-subcard jogos-sint-resumo");
+        card.appendChild(el("p", "jogos-rodada-lbl", `Fim da partida · ${limite} ${cfgDur.unidade.toLowerCase()}s`));
+
+        let tituloResumo = p0 === p1
+          ? "Empate acirrado!"
+          : (p0 > p1 ? `${n0} venceu a partida!` : `${n1} venceu a partida!`);
+        if (cfgDur.sintonia) {
+          const taxa = Math.min(100, Math.round((Math.max(p0, p1) / Math.max(1, limite)) * 100));
+          tituloResumo = `Sintonia final: ${taxa}%`;
+        }
+        card.appendChild(el("p", "jogos-destaque", tituloResumo));
+        card.appendChild(el("p", "jogos-sub", `Placar final: ${n0} ${p0} x ${p1} ${n1}`));
+
+        const btnOutra = el("button", "primary", "Jogar outra");
+        btnOutra.type = "button";
+        btnOutra.addEventListener("click", async () => {
+          const { sb, sala } = ctxDados();
+          if (!sb || !sala || !partidaAtual) return;
+          const { data } = await sb
+            .from("jogos_partidas")
+            .update({
+              rodada: 1,
+              placar: { "0": 0, "1": 0 },
+              estado: { limite_rodadas: limite },
+              atualizado_em: new Date().toISOString()
+            })
+            .eq("id", partidaAtual.id)
+            .eq("sala_codigo", sala)
+            .select("*")
+            .single();
+          if (data) {
+            partidaAtual = data;
+            atualizarShell();
+            const mod = modulos.get(jogoAtual.id);
+            if (mod && typeof mod.montar === "function") {
+              await mod.montar(refsShell.corpo, criarContextoJogo());
+            }
+          }
+        });
+        card.appendChild(btnOutra);
+        refsShell.resumoWrap.appendChild(card);
+      }
+    }
+  }
+
   function atualizarShell() {
     if (!refsShell || !partidaAtual) return;
     const { eu, nomes, online } = ctxDados();
@@ -100,6 +205,7 @@
     refsShell.presenca.textContent = online ? `${outroNome} online` : `${outroNome} offline`;
     refsShell.presenca.classList.toggle("online", online);
     sincronizarCronometroLocal();
+    atualizarDuracaoEResumo();
   }
 
   async function salvarEstado(patchEstado, patchExtra) {
@@ -234,10 +340,16 @@
     const timerTexto = el("span", "jogos-timer-txt", "0:00");
     timerWrap.appendChild(timerTexto);
 
-    const corpo = el("div", "jogos-palco-corpo");
-    containerPalco.append(topo, timerWrap, corpo);
+    const durWrap = el("div", "jogos-dur-barra");
+    durWrap.hidden = true;
 
-    refsShell = { topo, presenca, placar, timerWrap, timerTexto, corpo };
+    const resumoWrap = el("div", "jogos-resumo-final");
+    resumoWrap.hidden = true;
+
+    const corpo = el("div", "jogos-palco-corpo");
+    containerPalco.append(topo, durWrap, timerWrap, resumoWrap, corpo);
+
+    refsShell = { topo, presenca, placar, timerWrap, timerTexto, durWrap, resumoWrap, corpo };
     atualizarShell();
     return corpo;
   }

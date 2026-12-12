@@ -1945,6 +1945,10 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .maos-viva-halo.outro{border-style:dashed; border-color:var(--ink)}
 .maos-viva-fusao{position:absolute; width:112px; height:112px; border-radius:var(--r-full); transform:translate(-50%, -50%); pointer-events:none; border:2px solid var(--acc); background:var(--acc-soft); animation:maosPulso 1.3s ease-in-out infinite}
 .maos-viva-tempo{position:absolute; left:50%; bottom:14px; transform:translateX(-50%); padding:4px 12px; border-radius:var(--r-full); border:1px solid var(--acc); background:var(--s1); color:var(--ink); font-size:var(--t-sec); font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none}
+.jogos-dur-barra{display:flex; flex-direction:column; gap:var(--esp-2); padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s1)}
+.jogos-dur-prog{font-size:var(--t-rotulo); font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-variant-numeric:tabular-nums}
+.jogos-dur-chips{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px}
+.jogos-dur-btn{width:100%; min-height:32px; padding:4px 6px; font-size:var(--t-rotulo); white-space:nowrap}
 @keyframes maosPulso{0%,100%{transform:translate(-50%, -50%) scale(.94); opacity:.78}50%{transform:translate(-50%, -50%) scale(1.08); opacity:1}}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}
