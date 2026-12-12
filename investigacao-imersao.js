@@ -19,6 +19,7 @@
   let destinoFioPendente = null;
   let quadroContainerAtual = null;
   let dlgDelegadoEl = null;
+  let dlgCelularEl = null;
   let carregandoDelegado = false;
   let restantesDelegadoHoje = null;
   let salvando = false;
@@ -371,6 +372,17 @@
         avisar("Prova fixada no Quadro.");
       });
       acoes.appendChild(btnFixar);
+
+      if (ehDocumentoDigital(doc)) {
+        const btnCel = el("button", "secondary inv-btn-celular-doc");
+        btnCel.type = "button";
+        btnCel.appendChild(icone("smartphone", 16));
+        btnCel.appendChild(el("span", "", "Abrir no Celular Apreendido"));
+        btnCel.addEventListener("click", () => {
+          abrirCelularSuspeito({ doc });
+        });
+        acoes.appendChild(btnCel);
+      }
     }
   }
 
@@ -993,6 +1005,331 @@
     return btn;
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 5 — Celular do Suspeito Interativo (PIN + Mini-apps)
+  // ---------------------------------------------------------------------------
+  function ehDocumentoDigital(doc) {
+    if (!doc) return false;
+    const tipo = String(doc.tipo || "").toLowerCase();
+    const titulo = String(doc.titulo || "").toLowerCase();
+    if (Array.isArray(doc.mensagens) && doc.mensagens.length) return true;
+    if (["mensagem", "mensagens", "chat", "whatsapp", "email", "celular", "chamada", "chamadas", "ligacao", "registro"].includes(tipo)) {
+      return true;
+    }
+    return /mensagem|mensagens|celular|telefone|whatsapp|chat|e-?mail|liga[cç][aã]o|chamada|notas digitais|registro telef/i.test(titulo);
+  }
+
+  function ehTravaCelular(trava) {
+    if (!trava || trava.formato !== "codigo") return false;
+    const txt = `${trava.titulo || ""} ${trava.descricao || ""}`.toLowerCase();
+    return /celular|telefone|pin|smartphone|aparelho|tela|senha/i.test(txt);
+  }
+
+  function garantirDialogCelular() {
+    if (dlgCelularEl && document.body.contains(dlgCelularEl)) return dlgCelularEl;
+    let dlg = document.getElementById("dlgInvCelular");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "dlgInvCelular";
+      dlg.className = "dlg inv-dlg-celular";
+      dlg.setAttribute("aria-labelledby", "invCelularTitulo");
+      document.body.appendChild(dlg);
+    }
+    dlgCelularEl = dlg;
+    return dlg;
+  }
+
+  function extrairDadosCelular(docFoco) {
+    const dossie = typeof cfg.getDossie === "function" ? cfg.getDossie() : null;
+    const todosDocs = (dossie && Array.isArray(dossie.docs)) ? dossie.docs : [];
+    const digitais = todosDocs.filter(ehDocumentoDigital);
+    if (docFoco && !digitais.some(d => d.id === docFoco.id)) {
+      digitais.unshift(docFoco);
+    }
+
+    const mensagens = [];
+    const emails = [];
+    const notas = [];
+    const chamadas = [];
+    let horaFicticia = "21:47";
+
+    digitais.forEach(d => {
+      const tipo = String(d.tipo || "").toLowerCase();
+      const titulo = String(d.titulo || "Arquivo");
+      const texto = String(d.texto || "");
+      const mHora = texto.match(/\b([0-2][0-9]:[0-5][0-9])\b/);
+      if (mHora && horaFicticia === "21:47") horaFicticia = mHora[1];
+
+      if (Array.isArray(d.mensagens) && d.mensagens.length) {
+        d.mensagens.forEach(m => {
+          if (m.hora && horaFicticia === "21:47") horaFicticia = m.hora;
+          mensagens.push({
+            conversa: titulo,
+            de: m.de || "Contato",
+            hora: m.hora || "",
+            texto: m.texto || ""
+          });
+        });
+      } else if (tipo === "email" || /e-?mail/i.test(titulo)) {
+        const linhas = texto.split("\n");
+        let de = "";
+        let assunto = titulo;
+        let data = "";
+        let idx = 0;
+        while (idx < linhas.length && /^(de|para|assunto|data):/i.test(linhas[idx].trim())) {
+          const l = linhas[idx].trim();
+          if (/^de:/i.test(l)) de = l.replace(/^de:\s*/i, "");
+          else if (/^assunto:/i.test(l)) assunto = l.replace(/^assunto:\s*/i, "");
+          else if (/^data:/i.test(l)) data = l.replace(/^data:\s*/i, "");
+          idx++;
+        }
+        const corpo = linhas.slice(idx).join("\n").trim() || texto;
+        emails.push({ de: de || "Remetente", assunto, data, corpo });
+      } else if (tipo === "chamada" || tipo === "chamadas" || tipo === "ligacao" || /liga[cç][aã]o|chamada|registro telef/i.test(titulo)) {
+        const linhas = texto.split("\n").map(l => l.trim()).filter(Boolean);
+        if (linhas.length) {
+          linhas.forEach(l => {
+            const mh = l.match(/\b([0-2][0-9]:[0-5][0-9])\b/);
+            chamadas.push({
+              titulo: l,
+              hora: mh ? mh[1] : "",
+              origem: titulo
+            });
+          });
+        } else {
+          chamadas.push({ titulo, hora: "", origem: "Registro" });
+        }
+      } else {
+        notas.push({ titulo, texto });
+      }
+    });
+
+    return { horaFicticia, mensagens, emails, notas, chamadas };
+  }
+
+  function appInicialParaDoc(doc) {
+    if (!doc) return "home";
+    const tipo = String(doc.tipo || "").toLowerCase();
+    const titulo = String(doc.titulo || "").toLowerCase();
+    if ((Array.isArray(doc.mensagens) && doc.mensagens.length) || ["mensagem", "mensagens", "chat", "whatsapp"].includes(tipo) || /mensagem|whatsapp|chat/.test(titulo)) {
+      return "mensagens";
+    }
+    if (tipo === "email" || /e-?mail/.test(titulo)) return "emails";
+    if (tipo === "chamada" || tipo === "chamadas" || tipo === "ligacao" || /liga[cç][aã]o|chamada/.test(titulo)) return "chamadas";
+    return "notas";
+  }
+
+  function abrirCelularSuspeito(opcoes) {
+    const opts = opcoes || {};
+    const trava = opts.trava || null;
+    const docFoco = opts.doc || null;
+    const dlg = garantirDialogCelular();
+    let tela = trava && !trava.aberta ? "pin" : (docFoco ? appInicialParaDoc(docFoco) : "home");
+    let pinValor = "";
+    let erroPin = "";
+
+    function renderCelular() {
+      const dados = extrairDadosCelular(docFoco);
+      dlg.textContent = "";
+
+      const moldura = el("div", "inv-cel-moldura");
+      const status = el("div", "inv-cel-status");
+      status.appendChild(el("span", "inv-cel-hora", dados.horaFicticia));
+      const hTit = el("span", "inv-cel-status-tit", "CELULAR APREENDIDO");
+      hTit.id = "invCelularTitulo";
+      status.appendChild(hTit);
+      const btnFechar = el("button", "linkbtn inv-cel-fechar", "Fechar");
+      btnFechar.type = "button";
+      btnFechar.addEventListener("click", () => dlg.close());
+      status.appendChild(btnFechar);
+      moldura.appendChild(status);
+
+      const corpo = el("div", "inv-cel-tela");
+
+      if (tela === "pin" && trava) {
+        const lockBox = el("div", "inv-cel-pin-box");
+        const icLock = el("div", "inv-cel-lock-ic");
+        icLock.appendChild(icone("lock", 22));
+        lockBox.appendChild(icLock);
+        lockBox.appendChild(el("h3", "inv-cel-pin-tit", trava.titulo || "Tela bloqueada"));
+        if (trava.descricao) lockBox.appendChild(el("p", "inv-sub", trava.descricao));
+
+        const dots = el("div", "inv-cel-pin-dots");
+        const tamAlvo = Math.max(4, pinValor.length);
+        for (let i = 0; i < tamAlvo; i++) {
+          const d = el("span", "inv-cel-dot" + (i < pinValor.length ? " cheio" : ""));
+          dots.appendChild(d);
+        }
+        lockBox.appendChild(dots);
+        lockBox.appendChild(el("div", "inv-cel-pin-visor", pinValor || "----"));
+
+        if (erroPin) lockBox.appendChild(el("p", "erro", erroPin));
+
+        const teclado = el("div", "inv-teclado inv-cel-teclado");
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Limpar", "0", "Apagar"].forEach(k => {
+          const b = el("button", "inv-tecla", k);
+          b.type = "button";
+          b.addEventListener("click", () => {
+            if (k === "Limpar") pinValor = "";
+            else if (k === "Apagar") pinValor = pinValor.slice(0, -1);
+            else if (pinValor.length < 12) pinValor += k;
+            erroPin = "";
+            renderCelular();
+          });
+          teclado.appendChild(b);
+        });
+        lockBox.appendChild(teclado);
+
+        const btnDesbloq = el("button", "primary", "Desbloquear");
+        btnDesbloq.type = "button";
+        btnDesbloq.addEventListener("click", async () => {
+          if (!pinValor) return;
+          const sb = getSb();
+          const partida = typeof cfg.getPartida === "function" ? cfg.getPartida() : null;
+          if (!sb || !partida || !salaAtiva) return;
+          const { data, error } = await sb.rpc("inv_destravar", {
+            p_sala: salaAtiva,
+            p_inv: partida.id,
+            p_jogador: getEu(),
+            p_trava: trava.id,
+            p_tentativa: pinValor
+          });
+          if (error) {
+            erroPin = error.message || "Erro ao validar PIN.";
+            renderCelular();
+            return;
+          }
+          if (data && data.ok) {
+            avisar("Aparelho desbloqueado!");
+            if (typeof cfg.recarregarEstado === "function") await cfg.recarregarEstado();
+            if (typeof cfg.renderizar === "function") cfg.renderizar();
+            tela = "home";
+            pinValor = "";
+            erroPin = "";
+            renderCelular();
+          } else {
+            pinValor = "";
+            erroPin = data && data.bloqueada_ate
+              ? "Muitas tentativas. Aguarde alguns instantes."
+              : `PIN incorreto. Restam ${data && data.restam !== undefined ? data.restam : "?"} tentativas.`;
+            renderCelular();
+          }
+        });
+        lockBox.appendChild(btnDesbloq);
+        corpo.appendChild(lockBox);
+      } else if (tela === "home") {
+        corpo.appendChild(el("p", "inv-cel-home-sub", "Escolha um aplicativo do aparelho"));
+        const grid = el("div", "inv-cel-apps");
+        [
+          { id: "mensagens", nome: "Mensagens", ic: "message-square", qtd: dados.mensagens.length },
+          { id: "emails", nome: "E-mails", ic: "mail", qtd: dados.emails.length },
+          { id: "notas", nome: "Arquivos / Notas", ic: "file-text", qtd: dados.notas.length },
+          { id: "chamadas", nome: "Chamadas", ic: "phone", qtd: dados.chamadas.length }
+        ].forEach(app => {
+          const btn = el("button", "inv-cel-app-btn");
+          btn.type = "button";
+          const icW = el("span", "inv-cel-app-ic");
+          icW.appendChild(icone(app.ic, 22));
+          btn.append(
+            icW,
+            el("span", "inv-cel-app-nome", app.nome),
+            el("span", "inv-cel-app-qtd", app.qtd === 1 ? "1 item" : `${app.qtd} itens`)
+          );
+          btn.addEventListener("click", () => {
+            tela = app.id;
+            renderCelular();
+          });
+          grid.appendChild(btn);
+        });
+        corpo.appendChild(grid);
+      } else {
+        const nav = el("div", "inv-cel-app-topo");
+        const bVoltar = el("button", "linkbtn inv-cel-voltar");
+        bVoltar.type = "button";
+        bVoltar.append(icone("chevron-left", 16), el("span", "", "Início"));
+        bVoltar.addEventListener("click", () => {
+          tela = "home";
+          renderCelular();
+        });
+        const nomesApp = {
+          mensagens: "Mensagens",
+          emails: "E-mails",
+          notas: "Arquivos / Notas",
+          chamadas: "Chamadas"
+        };
+        nav.append(bVoltar, el("strong", "inv-cel-app-titulo", nomesApp[tela] || "App"));
+        corpo.appendChild(nav);
+
+        if (tela === "mensagens") {
+          if (!dados.mensagens.length) {
+            corpo.appendChild(el("p", "inv-sub", "Nenhuma troca de mensagens nos documentos liberados."));
+          } else {
+            const lista = el("div", "inv-chat-lista");
+            const prim = dados.mensagens[0].de;
+            dados.mensagens.forEach(m => {
+              const bolha = el("div", "inv-chat-msg" + (m.de !== prim ? " dir" : ""));
+              const cab = el("div", "inv-chat-cab");
+              cab.appendChild(el("strong", "", m.de));
+              cab.appendChild(el("span", "", m.hora));
+              bolha.append(cab, el("p", "inv-chat-txt", m.texto));
+              lista.appendChild(bolha);
+            });
+            corpo.appendChild(lista);
+          }
+        } else if (tela === "emails") {
+          if (!dados.emails.length) {
+            corpo.appendChild(el("p", "inv-sub", "Nenhum e-mail nos documentos liberados."));
+          } else {
+            const lista = el("div", "inv-cel-lista");
+            dados.emails.forEach(em => {
+              const card = el("div", "inv-cel-card");
+              card.appendChild(el("strong", "inv-cel-card-tit", em.assunto));
+              card.appendChild(el("p", "inv-cel-card-meta", `De: ${em.de}${em.data ? " · " + em.data : ""}`));
+              card.appendChild(el("p", "inv-cel-card-txt", em.corpo));
+              lista.appendChild(card);
+            });
+            corpo.appendChild(lista);
+          }
+        } else if (tela === "notas") {
+          if (!dados.notas.length) {
+            corpo.appendChild(el("p", "inv-sub", "Nenhuma nota ou arquivo digital liberado."));
+          } else {
+            const lista = el("div", "inv-cel-lista");
+            dados.notas.forEach(nt => {
+              const card = el("div", "inv-cel-card");
+              card.appendChild(el("strong", "inv-cel-card-tit", nt.titulo));
+              card.appendChild(el("p", "inv-cel-card-txt", nt.texto));
+              lista.appendChild(card);
+            });
+            corpo.appendChild(lista);
+          }
+        } else if (tela === "chamadas") {
+          if (!dados.chamadas.length) {
+            corpo.appendChild(el("p", "inv-sub", "Nenhum registro de chamadas nos documentos liberados."));
+          } else {
+            const lista = el("div", "inv-cel-lista");
+            dados.chamadas.forEach(ch => {
+              const card = el("div", "inv-cel-card inv-cel-chamada");
+              card.appendChild(icone("phone", 16));
+              const tx = el("div", "inv-cel-chamada-txt");
+              tx.appendChild(el("span", "", ch.titulo));
+              if (ch.hora) tx.appendChild(el("span", "inv-cel-card-meta", ch.hora));
+              card.appendChild(tx);
+              lista.appendChild(card);
+            });
+            corpo.appendChild(lista);
+          }
+        }
+      }
+
+      moldura.appendChild(corpo);
+      dlg.appendChild(moldura);
+    }
+
+    renderCelular();
+    if (!dlg.open) dlg.showModal();
+  }
+
   window.InvImersao = {
     configurar(opcoes) {
       cfg = { ...cfg, ...(opcoes || {}) };
@@ -1008,6 +1345,9 @@
     animarAberturaLacre,
     renderizarQuadroVisual,
     abrirDelegado,
-    criarBotaoDelegado
+    criarBotaoDelegado,
+    ehDocumentoDigital,
+    ehTravaCelular,
+    abrirCelularSuspeito
   };
 })();
