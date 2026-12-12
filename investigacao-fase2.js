@@ -28,6 +28,16 @@
   let suspeitoInterrogadoId = null;
   let teoriaEstado = { carregado: false, status: [], reveladas: null, debateFim: 0 };
   let timerDebateId = null;
+  let audioCtx = null;
+  let climaNo = null;
+  let dlgArquivoEl = null;
+
+  function somLigado() {
+    try { return localStorage.getItem("lp-inv-som") === "1"; } catch (_) { return false; }
+  }
+  function climaLigado() {
+    try { return localStorage.getItem("lp-inv-clima") === "1"; } catch (_) { return false; }
+  }
 
   const STATUS_SUSPEITO = [
     { id: "neutro", label: "Em análise" },
@@ -127,6 +137,7 @@
 
   async function desconectar() {
     pararAnimacaoQuadro();
+    pararClima();
     quadroAtivo = null;
     focoId = null;
     modoLigarVivo = false;
@@ -1782,6 +1793,329 @@
     raiz.appendChild(card);
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 5.1 — Dossiê de Caso Encerrado (Arquivo de Detetives do Casal)
+  // ---------------------------------------------------------------------------
+  async function registrarDossieEncerrado(partida, caso) {
+    if (!partida || !caso || !salaAtiva || !casoAtivo) return;
+    const atual = estadoExtra.dossie && typeof estadoExtra.dossie === "object" ? estadoExtra.dossie : {};
+    if (atual.encerrado_em) return;
+
+    const im = getImersao();
+    const inicio = estadoExtra.iniciado_em || partida.iniciada_em || new Date().toISOString();
+    const diffMin = Math.max(1, Math.round((Date.now() - new Date(inicio).getTime()) / 60000));
+    const dicasDel = (Array.isArray(im.delegado_historico) ? im.delegado_historico : [])
+      .filter(m => m.de === "jogador" && m.modo === "dica").length;
+    const perguntasInter = Number((estadoExtra.interrogatorio && estadoExtra.interrogatorio.perguntas_usadas) || 0);
+    const fiosQtd = Array.isArray(im.quadro && im.quadro.fios) ? im.quadro.fios.length : 0;
+    const resolvido = partida.estado === "concluido" && (Number(partida.estrelas || 0) > 0);
+
+    const novoDossie = {
+      status: resolvido ? "resolvido" : "arquivado",
+      titulo: caso.titulo || "",
+      encerrado_em: new Date().toISOString(),
+      tempo_min: diffMin,
+      dicas_usadas: dicasDel + Number(partida.dicas || 0),
+      perguntas_interrogatorio: perguntasInter,
+      fios_conectados: fiosQtd,
+      frase_casal: atual.frase_casal || ""
+    };
+    await salvarExtra({ dossie: novoDossie });
+    tocarSom("carimbo");
+  }
+
+  function renderizarCartaoDossie(raiz, partida, caso) {
+    if (!raiz || !partida || !caso) return;
+    registrarDossieEncerrado(partida, caso);
+
+    const d = estadoExtra.dossie || {};
+    const status = d.status || (partida.estado === "concluido" ? "resolvido" : "arquivado");
+    const resolvido = status === "resolvido";
+
+    const card = el("div", "inv-card inv-dossie-card");
+    const topo = el("div", "inv-dossie-topo");
+    const tit = el("div", "inv-del-topo-tit");
+    tit.append(icone("award", 18), el("h3", "inv-caso-titulo", "Dossiê de encerramento"));
+    const carimbo = el("span", "inv-dossie-carimbo " + (resolvido ? "resolvido" : "arquivado"), resolvido ? "CASO RESOLVIDO" : "CASO ARQUIVADO");
+    topo.append(tit, carimbo);
+    card.appendChild(topo);
+
+    const stats = el("div", "inv-dossie-grid");
+    [
+      { lbl: "Tempo", val: `${d.tempo_min || 1} min` },
+      { lbl: "Dicas", val: String(d.dicas_usadas || 0) },
+      { lbl: "Interrogatório", val: `${d.perguntas_interrogatorio || 0}/5` },
+      { lbl: "Fios no Quadro", val: String(d.fios_conectados || 0) }
+    ].forEach(m => {
+      const box = el("div", "inv-dossie-stat");
+      box.append(el("strong", "inv-dossie-val", m.val), el("span", "inv-dossie-lbl", m.lbl));
+      stats.appendChild(box);
+    });
+    card.appendChild(stats);
+
+    const form = el("form", "inv-dossie-form");
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.maxLength = 140;
+    inp.value = d.frase_casal || "";
+    inp.placeholder = "Frase de memória do casal sobre esta noite...";
+    inp.setAttribute("aria-label", "Frase de memória do casal");
+    const btn = el("button", "secondary inv-q-postit-btn", "Salvar");
+    btn.type = "submit";
+    form.append(inp, btn);
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      await salvarExtra({ dossie: { ...estadoExtra.dossie, frase_casal: inp.value.trim() } });
+      avisar("Memória salva no dossiê do casal.");
+    });
+    card.appendChild(form);
+
+    raiz.appendChild(card);
+  }
+
+  function garantirDialogArquivo() {
+    if (dlgArquivoEl && document.body.contains(dlgArquivoEl)) return dlgArquivoEl;
+    let dlg = document.getElementById("dlgInvArquivo");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "dlgInvArquivo";
+      dlg.className = "dlg inv-dlg-delegado";
+      dlg.setAttribute("aria-labelledby", "invArquivoTitulo");
+      document.body.appendChild(dlg);
+    }
+    dlgArquivoEl = dlg;
+    return dlg;
+  }
+
+  async function abrirArquivoCasal(casosLista, partidasLista) {
+    const dlg = garantirDialogArquivo();
+    dlg.textContent = "";
+
+    const topo = el("div", "inv-leitor-topo");
+    const tit = el("div", "inv-del-topo-tit");
+    tit.append(icone("folder-check", 18));
+    const h = el("h3", "inv-doc-box-titulo", "Arquivo do Casal");
+    h.id = "invArquivoTitulo";
+    tit.appendChild(h);
+    const f = el("button", "linkbtn", "Fechar");
+    f.type = "button";
+    f.addEventListener("click", () => dlg.close());
+    topo.append(tit, f);
+    dlg.appendChild(topo);
+
+    const sb = getSb();
+    const sala = typeof cfg.getSala === "function" ? cfg.getSala() : salaAtiva;
+    const encerradas = (Array.isArray(partidasLista) ? partidasLista : [])
+      .filter(p => p.estado === "concluido" || p.estado === "revelado");
+    const casoMap = new Map((Array.isArray(casosLista) ? casosLista : []).map(c => [c.id, c]));
+
+    let dossiesMap = new Map();
+    if (sb && sala && encerradas.length) {
+      try {
+        const { data } = await sb
+          .from("investigacao_imersao")
+          .select("caso_id, dossie")
+          .eq("sala_codigo", sala);
+        if (Array.isArray(data)) {
+          data.forEach(r => { if (r && r.caso_id && r.dossie) dossiesMap.set(r.caso_id, r.dossie); });
+        }
+      } catch (_) { }
+    }
+
+    if (!encerradas.length) {
+      dlg.appendChild(el("p", "inv-sub", "Nenhum caso encerrado ainda. Quando vocês fecharem um caso, o dossiê dele fica guardado aqui."));
+    } else {
+      const lista = el("div", "inv-del-lista");
+      encerradas.forEach(p => {
+        const c = casoMap.get(p.caso) || { titulo: p.caso };
+        const d = dossiesMap.get(p.caso) || {};
+        const resolvido = (d.status || (p.estado === "concluido" ? "resolvido" : "arquivado")) === "resolvido";
+        const item = el("div", "inv-cel-card");
+        const cab = el("div", "inv-dossie-topo");
+        cab.appendChild(el("strong", "inv-cel-card-tit", c.titulo || p.caso));
+        cab.appendChild(el("span", "inv-dossie-carimbo " + (resolvido ? "resolvido" : "arquivado"), resolvido ? "RESOLVIDO" : "ARQUIVADO"));
+        item.appendChild(cab);
+        const meta = [
+          d.tempo_min ? `${d.tempo_min} min` : null,
+          typeof d.fios_conectados === "number" ? `${d.fios_conectados} fios` : null,
+          typeof d.dicas_usadas === "number" ? `${d.dicas_usadas} dicas` : null
+        ].filter(Boolean).join(" · ");
+        if (meta) item.appendChild(el("p", "inv-cel-card-meta", meta));
+        if (d.frase_casal) item.appendChild(el("p", "inv-cel-card-txt", `"${d.frase_casal}"`));
+        lista.appendChild(item);
+      });
+      dlg.appendChild(lista);
+    }
+
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function criarBotaoArquivoCasal(casosLista, partidasLista) {
+    const btn = el("button", "secondary inv-btn-delegado");
+    btn.type = "button";
+    btn.append(icone("folder-check", 16), el("span", "", "Arquivo do Casal"));
+    btn.addEventListener("click", () => abrirArquivoCasal(casosLista, partidasLista));
+    return btn;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fase 5.2 — Micro-efeitos Táteis e Clima Sonoro Sutil (Web Audio API)
+  // ---------------------------------------------------------------------------
+  function garantirAudioCtx() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") {
+        try { audioCtx.resume(); } catch (_) { }
+      }
+      return audioCtx;
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      audioCtx = new Ctx();
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function tocarSom(tipo) {
+    if (!somLigado()) return;
+    const ctx = garantirAudioCtx();
+    if (!ctx) return;
+    try {
+      const agora = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.connect(ctx.destination);
+
+      if (tipo === "papel" || tipo === "lacre") {
+        const dur = tipo === "lacre" ? 0.16 : 0.08;
+        const buf = ctx.createBuffer(1, Math.round(ctx.sampleRate * dur), ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filt = ctx.createBiquadFilter();
+        filt.type = "bandpass";
+        filt.frequency.value = tipo === "lacre" ? 1400 : 2200;
+        gain.gain.setValueAtTime(0.05, agora);
+        gain.gain.exponentialRampToValueAtTime(0.001, agora + dur);
+        src.connect(filt);
+        filt.connect(gain);
+        src.start(agora);
+        return;
+      }
+
+      const osc = ctx.createOscillator();
+      if (tipo === "carimbo") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(140, agora);
+        osc.frequency.exponentialRampToValueAtTime(48, agora + 0.14);
+        gain.gain.setValueAtTime(0.09, agora);
+        gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.15);
+        osc.connect(gain);
+        osc.start(agora);
+        osc.stop(agora + 0.16);
+      } else if (tipo === "cortar") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(640, agora);
+        osc.frequency.exponentialRampToValueAtTime(220, agora + 0.06);
+        gain.gain.setValueAtTime(0.035, agora);
+        gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.07);
+        osc.connect(gain);
+        osc.start(agora);
+        osc.stop(agora + 0.08);
+      } else {
+        // pin ou tachinha
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(tipo === "tachinha" ? 520 : 780, agora);
+        osc.frequency.exponentialRampToValueAtTime(260, agora + 0.045);
+        gain.gain.setValueAtTime(0.04, agora);
+        gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.05);
+        osc.connect(gain);
+        osc.start(agora);
+        osc.stop(agora + 0.055);
+      }
+    } catch (_) { }
+  }
+
+  function pararClima() {
+    if (climaNo) {
+      try { climaNo.src.stop(); } catch (_) { }
+      try { climaNo.gain.disconnect(); } catch (_) { }
+      climaNo = null;
+    }
+  }
+
+  function iniciarClima(tema) {
+    pararClima();
+    if (!somLigado() || !climaLigado()) return;
+    const ctx = garantirAudioCtx();
+    if (!ctx) return;
+    try {
+      const len = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      let ult = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        ult = (ult + 0.04 * w) / 1.04;
+        ch[i] = ult * 2.5;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filt = ctx.createBiquadFilter();
+      filt.type = "lowpass";
+      filt.frequency.value = tema === "misterio" ? 320 : (tema === "fantasia" ? 520 : 420);
+      const gain = ctx.createGain();
+      gain.gain.value = 0.022;
+      src.connect(filt);
+      filt.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+      climaNo = { src, gain };
+    } catch (_) { }
+  }
+
+  function criarControlesSom(tema) {
+    const wrap = el("div", "inv-som-wrap");
+    const ativo = somLigado();
+    const btnSom = el("button", "secondary inv-btn-delegado inv-btn-som");
+    btnSom.type = "button";
+    btnSom.setAttribute("aria-pressed", ativo ? "true" : "false");
+    btnSom.setAttribute("aria-label", ativo ? "Desligar efeitos sonoros" : "Ligar efeitos sonoros");
+    btnSom.appendChild(icone(ativo ? "volume-2" : "volume-x", 16));
+    btnSom.addEventListener("click", () => {
+      const prox = !somLigado();
+      try { localStorage.setItem("lp-inv-som", prox ? "1" : "0"); } catch (_) { }
+      if (prox) {
+        tocarSom("tachinha");
+        if (climaLigado()) iniciarClima(tema);
+      } else {
+        pararClima();
+      }
+      if (typeof cfg.renderizar === "function") cfg.renderizar();
+    });
+    wrap.appendChild(btnSom);
+
+    if (ativo) {
+      const cAtivo = climaLigado();
+      const btnClima = el("button", "secondary inv-btn-delegado inv-btn-clima", cAtivo ? "Clima: on" : "Clima");
+      btnClima.type = "button";
+      btnClima.setAttribute("aria-pressed", cAtivo ? "true" : "false");
+      btnClima.addEventListener("click", () => {
+        const prox = !climaLigado();
+        try { localStorage.setItem("lp-inv-clima", prox ? "1" : "0"); } catch (_) { }
+        if (prox) iniciarClima(tema);
+        else pararClima();
+        if (typeof cfg.renderizar === "function") cfg.renderizar();
+      });
+      wrap.appendChild(btnClima);
+    }
+
+    return wrap;
+  }
+
   window.InvFase2 = {
     configurar(opcoes) {
       cfg = { ...cfg, ...(opcoes || {}) };
@@ -1795,6 +2129,12 @@
     anexarModoPericia,
     abrirInterrogatorio,
     criarBotaoInterrogar,
-    renderizarTeoriaAsCegas
+    renderizarTeoriaAsCegas,
+    renderizarCartaoDossie,
+    criarBotaoArquivoCasal,
+    abrirArquivoCasal,
+    tocarSom,
+    pararClima,
+    criarControlesSom
   };
 })();
