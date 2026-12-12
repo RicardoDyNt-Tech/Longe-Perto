@@ -18,6 +18,9 @@
   let origemFioId = null;
   let destinoFioPendente = null;
   let quadroContainerAtual = null;
+  let dlgDelegadoEl = null;
+  let carregandoDelegado = false;
+  let restantesDelegadoHoje = null;
   let salvando = false;
 
   function el(tag, cls, txt) {
@@ -113,6 +116,9 @@
             }
             if (docAbertoAtual && corpoDocAtual) {
               atualizarVisualGrifosDoc(corpoDocAtual, docAbertoAtual.id);
+            }
+            if (dlgDelegadoEl && dlgDelegadoEl.open) {
+              renderizarConteudoDelegado();
             }
             if (typeof cfg.aoAtualizarImersao === "function") {
               cfg.aoAtualizarImersao();
@@ -753,6 +759,240 @@
     requestAnimationFrame(() => desenharBarbantes(painel, svg, fios, removerFio));
   }
 
+  // ---------------------------------------------------------------------------
+  // Fase 4 — Chat do Delegado (Dicas Progressivas e Validação)
+  // ---------------------------------------------------------------------------
+  function maiorNivelDicaUsado() {
+    const hist = Array.isArray(estadoImersao.delegado_historico) ? estadoImersao.delegado_historico : [];
+    return hist.reduce((acc, m) => Math.max(acc, Number(m && m.nivel_dica) || 0), 0);
+  }
+
+  function garantirDialogDelegado() {
+    if (dlgDelegadoEl && document.body.contains(dlgDelegadoEl)) return dlgDelegadoEl;
+    let dlg = document.getElementById("dlgInvDelegado");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "dlgInvDelegado";
+      dlg.className = "dlg inv-dlg-delegado";
+      dlg.setAttribute("aria-labelledby", "invDelegadoTitulo");
+      document.body.appendChild(dlg);
+    }
+    dlgDelegadoEl = dlg;
+    return dlg;
+  }
+
+  async function consultarDelegado(modo, nivelDica, mensagemTexto) {
+    if (carregandoDelegado) return;
+    const sb = getSb();
+    if (!sb || !salaAtiva || !casoAtivo) return;
+    const permitidoIa = typeof cfg.permitidoIa === "function" ? !!cfg.permitidoIa() : true;
+    if (!permitidoIa) {
+      avisar("As consultas ao Delegado (IA) estão desativadas nas Configurações da sala.");
+      return;
+    }
+
+    const histAtual = Array.isArray(estadoImersao.delegado_historico)
+      ? estadoImersao.delegado_historico.slice()
+      : [];
+
+    const pedidoTexto = modo === "dica"
+      ? (nivelDica === 1
+          ? "Pediu Dica 1 (Onde olhar)"
+          : nivelDica === 2
+            ? "Pediu Dica 2 (Cruzar provas)"
+            : "Pediu Dica 3 (Contradição)")
+      : String(mensagemTexto || "").trim();
+
+    if (modo === "validar" && pedidoTexto.length < 4) {
+      avisar("Escreva uma hipótese um pouco mais completa para o Delegado.");
+      return;
+    }
+
+    histAtual.push({
+      id: "m-" + Date.now().toString(36),
+      de: "jogador",
+      autor: getEu(),
+      texto: pedidoTexto,
+      modo,
+      nivel_dica: modo === "dica" ? nivelDica : null,
+      criado_em: new Date().toISOString()
+    });
+    estadoImersao.delegado_historico = histAtual;
+    carregandoDelegado = true;
+    renderizarConteudoDelegado();
+
+    try {
+      const partida = typeof cfg.getPartida === "function" ? cfg.getPartida() : null;
+      const progresso = {
+        travas_abertas: Array.isArray(partida && partida.travas_abertas) ? partida.travas_abertas : [],
+        suspeitos_marcados: (estadoImersao.quadro && estadoImersao.quadro.status_suspeitos) || (partida && partida.marcacoes) || {}
+      };
+
+      const { data, error } = await sb.functions.invoke("delegado-investigacao", {
+        body: {
+          sala_codigo: salaAtiva,
+          caso_id: casoAtivo,
+          modo,
+          nivel_dica: modo === "dica" ? nivelDica : undefined,
+          mensagem: modo === "validar" ? pedidoTexto : undefined,
+          progresso
+        }
+      });
+
+      let respostaTexto = "";
+      if (error) {
+        let msg = "O Delegado está em outra ocorrência no momento. Tente novamente em instantes.";
+        let statusHttp = 0;
+        try {
+          if (error.context && typeof error.context.status === "number") statusHttp = error.context.status;
+          if (error.context && typeof error.context.json === "function") {
+            const bodyErr = await error.context.json();
+            if (bodyErr && bodyErr.mensagem) msg = bodyErr.mensagem;
+            if (bodyErr && typeof bodyErr.restantes_hoje === "number") {
+              restantesDelegadoHoje = bodyErr.restantes_hoje;
+            }
+          }
+        } catch (_) { }
+        if (statusHttp === 429) {
+          restantesDelegadoHoje = 0;
+          if (msg.includes("outra ocorrência")) {
+            msg = "Vocês atingiram o limite diário de consultas ao Delegado. Tentem novamente amanhã.";
+          }
+        }
+        respostaTexto = msg;
+      } else if (data && typeof data.resposta === "string" && data.resposta.trim()) {
+        respostaTexto = data.resposta.trim();
+        if (typeof data.restantes_hoje === "number") {
+          restantesDelegadoHoje = data.restantes_hoje;
+        }
+      } else {
+        respostaTexto = (data && data.mensagem) || "Não consegui analisar o dossiê agora. Tente de novo.";
+      }
+
+      const histNovo = (estadoImersao.delegado_historico || []).concat({
+        id: "d-" + Date.now().toString(36),
+        de: "delegado",
+        texto: respostaTexto,
+        modo,
+        nivel_dica: modo === "dica" ? nivelDica : null,
+        criado_em: new Date().toISOString()
+      });
+      await salvarImersao({ delegado_historico: histNovo });
+    } catch (_) {
+      avisar("Falha de conexão ao falar com o Delegado.");
+    } finally {
+      carregandoDelegado = false;
+      renderizarConteudoDelegado();
+    }
+  }
+
+  function renderizarConteudoDelegado() {
+    const dlg = garantirDialogDelegado();
+    dlg.textContent = "";
+
+    const topo = el("div", "inv-leitor-topo");
+    const titWrap = el("div", "inv-del-topo-tit");
+    titWrap.appendChild(icone("shield", 18));
+    const h = el("h3", "inv-doc-box-titulo", "Delegado");
+    h.id = "invDelegadoTitulo";
+    titWrap.appendChild(h);
+    const btnFechar = el("button", "linkbtn", "Fechar");
+    btnFechar.type = "button";
+    btnFechar.addEventListener("click", () => dlg.close());
+    topo.append(titWrap, btnFechar);
+    dlg.appendChild(topo);
+
+    const permitidoIa = typeof cfg.permitidoIa === "function" ? !!cfg.permitidoIa() : true;
+    const nivelAtual = maiorNivelDicaUsado();
+
+    const dicasWrap = el("div", "inv-del-dicas");
+    [
+      { n: 1, label: "Dica 1 (Onde olhar)" },
+      { n: 2, label: "Dica 2 (Cruzar provas)" },
+      { n: 3, label: "Dica 3 (Contradição)" }
+    ].forEach(d => {
+      const b = el("button", "secondary inv-del-dica-btn", d.label);
+      b.type = "button";
+      const bloqueada = d.n > nivelAtual + 1;
+      b.disabled = !permitidoIa || carregandoDelegado || bloqueada || restantesDelegadoHoje === 0;
+      if (d.n <= nivelAtual) b.classList.add("usada");
+      b.addEventListener("click", () => consultarDelegado("dica", d.n, ""));
+      dicasWrap.appendChild(b);
+    });
+    dlg.appendChild(dicasWrap);
+
+    if (!permitidoIa) {
+      dlg.appendChild(el("p", "inv-sub", "Ative 'Ideias da IA' nas Configurações da sala para conversar com o Delegado."));
+    } else if (typeof restantesDelegadoHoje === "number") {
+      dlg.appendChild(el("p", "inv-del-cota", `Restam ${restantesDelegadoHoje} consultas hoje`));
+    }
+
+    const lista = el("div", "inv-del-lista");
+    const hist = Array.isArray(estadoImersao.delegado_historico) ? estadoImersao.delegado_historico : [];
+    if (!hist.length) {
+      const boasVindas = el("div", "inv-del-msg delegado");
+      boasVindas.appendChild(el("strong", "inv-del-autor", "Delegado"));
+      boasVindas.appendChild(el("p", "inv-del-txt", "Estou acompanhando o caso. Peçam uma dica progressiva acima ou enviem uma hipótese para eu avaliar sem estragar a investigação."));
+      lista.appendChild(boasVindas);
+    } else {
+      hist.forEach(m => {
+        const ehDel = m.de === "delegado";
+        const box = el("div", "inv-del-msg " + (ehDel ? "delegado" : "jogador"));
+        const autor = ehDel ? "Delegado" : getNomeDe(typeof m.autor === "number" ? m.autor : 0);
+        box.appendChild(el("strong", "inv-del-autor", autor));
+        box.appendChild(el("p", "inv-del-txt", m.texto || ""));
+        lista.appendChild(box);
+      });
+    }
+
+    if (carregandoDelegado) {
+      const load = el("div", "inv-del-msg delegado inv-del-loading");
+      load.appendChild(el("strong", "inv-del-autor", "Delegado"));
+      load.appendChild(el("p", "inv-del-txt", "Analisando o dossiê..."));
+      lista.appendChild(load);
+    }
+    dlg.appendChild(lista);
+
+    const form = el("form", "inv-del-form");
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.maxLength = 320;
+    inp.placeholder = "Escreva uma hipótese para o Delegado avaliar...";
+    inp.setAttribute("aria-label", "Hipótese para o Delegado");
+    inp.disabled = !permitidoIa || carregandoDelegado || restantesDelegadoHoje === 0;
+    const btnEnv = el("button", "primary inv-del-env", "Enviar");
+    btnEnv.type = "submit";
+    btnEnv.disabled = !permitidoIa || carregandoDelegado || restantesDelegadoHoje === 0;
+    form.append(inp, btnEnv);
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = "";
+      await consultarDelegado("validar", 0, txt);
+    });
+    dlg.appendChild(form);
+
+    requestAnimationFrame(() => {
+      lista.scrollTop = lista.scrollHeight;
+    });
+  }
+
+  function abrirDelegado() {
+    const dlg = garantirDialogDelegado();
+    renderizarConteudoDelegado();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function criarBotaoDelegado() {
+    const btn = el("button", "secondary inv-btn-delegado");
+    btn.type = "button";
+    btn.appendChild(icone("shield", 16));
+    btn.appendChild(el("span", "", "Delegado"));
+    btn.addEventListener("click", abrirDelegado);
+    return btn;
+  }
+
   window.InvImersao = {
     configurar(opcoes) {
       cfg = { ...cfg, ...(opcoes || {}) };
@@ -766,6 +1006,8 @@
     aoFecharDocumento,
     criarCartaoEnvelopeLacrado,
     animarAberturaLacre,
-    renderizarQuadroVisual
+    renderizarQuadroVisual,
+    abrirDelegado,
+    criarBotaoDelegado
   };
 })();
