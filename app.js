@@ -3761,7 +3761,7 @@
       $("casaPerguntaAgora").hidden = !temPerg;
       if (temPerg && $("pdPerguntaResumo")) $("pdPerguntaResumo").textContent = $("pdPergunta").textContent;
     }
-    const prioridade = ["dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "casaPerguntaAgora"];
+    const prioridade = ["casaDiaRuim", "dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "casaPerguntaAgora"];
     let vencedor = null;
     for (const id of prioridade) {
       const elSlot = $(id);
@@ -3804,7 +3804,7 @@
       if ($("campanhaAbrir")) $("campanhaAbrir").click();
     });
     const obsAgora = new MutationObserver(() => atualizarCartaoAgora());
-    ["dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "pdForm"].forEach(id => {
+    ["casaDiaRuim", "dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "pdForm"].forEach(id => {
       if ($(id)) obsAgora.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
     });
   })();
@@ -8744,6 +8744,7 @@
     if (!estado || !estado.fixa || !alvo) {
       box.hidden = true;
       box.textContent = "";
+      atualizarCartaoAgora();
       return;
     }
 
@@ -8783,6 +8784,7 @@
       acoes.appendChild(bEnc);
     }
     box.appendChild(acoes);
+    atualizarCartaoAgora();
   }
 
   function abrirModalDiaRuim() {

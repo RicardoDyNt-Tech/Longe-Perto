@@ -1580,7 +1580,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 /* Foto no avatar */
 .avatar{overflow:hidden}
 .avatar-img{width:100%; height:100%; object-fit:cover; border-radius:var(--r-full); display:block}
-.avatar-modo-seg{display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:var(--r-b); background:var(--s1); overflow:hidden; margin:10px 0 12px}
+.avatar-modo-seg{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); border:1px solid var(--line); border-radius:var(--r-b); background:var(--s1); overflow:hidden; margin:10px 0 12px}
 .avatar-foto-painel{display:flex; flex-direction:column; align-items:center; gap:var(--esp-3); padding:var(--esp-2) 0}
 .avatar-foto-previa .avatar.grande{width:88px; height:88px; font-size:var(--t-h1)}
 .avatar-foto-dica{margin:0; text-align:center}
@@ -1992,6 +1992,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-ativo-meta{font-size:var(--t-sec); color:var(--muted)}
 .inv-ativo-btn{width:100%}
 .avatar-svg{width:60%; height:60%; display:block}
+[data-tema="papel"] .avatar .avatar-svg{color:var(--on-acc)}
 .avatar-ilus-grade{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:10px}
 .avatar-ilus-grade[hidden]{display:none}
 .avatar-ilus-op{width:100%; aspect-ratio:1/1; min-height:48px; padding:0; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); color:var(--ink); display:inline-flex; align-items:center; justify-content:center}
