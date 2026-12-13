@@ -1596,7 +1596,7 @@
     $("dicaFixa").hidden = !e.fixa;
     ultimoVencedor = e.vencedor === undefined ? null : e.vencedor;
     carregarHistorico(c);
-    invCasoAtual = null; invPartidaAtual = null; invDossie = null; invRelatorio = null; invNotas = [];
+    invCasoAtual = null; invPartidaAtual = null; invDossie = null; invRelatorio = null; invNotas = []; invCasoParceiro = null;
     invCarregarPrateleira();
     invAplicarVisibilidade();
     jogosAplicarVisibilidade();
@@ -10506,6 +10506,16 @@
       }
       invCasoAtual = caso;
       invPartidaAtual = partida;
+      if (invCasoParceiro && invCasoParceiro.casoId === caso.id) invCasoParceiro = null;
+      if (window.LPCoreBroadcast && caso.id !== "teste-biscoito" && !caso.teste) {
+        window.LPCoreBroadcast.enviar("inv_caso_aberto", {
+          casoId: caso.id,
+          titulo: caso.titulo,
+          tema: caso.tema,
+          minutos: caso.minutos,
+          jogador: eu
+        }, { throttleMs: 0 });
+      }
       invAba = "dossie";
       invRelatorio = null;
       invDossie = null;
@@ -10525,6 +10535,75 @@
 
   let invEscolheuUmCelular = false;
   let invUltimoSorteadoId = null;
+  let invCasoParceiro = null;
+
+  if (window.LPCoreBroadcast && typeof window.LPCoreBroadcast.escutar === "function") {
+    window.LPCoreBroadcast.escutar("inv_caso_aberto", dados => {
+      if (!dados || !dados.casoId || dados.casoId === "teste-biscoito") return;
+      if (Number(dados.jogador) === eu) return;
+      if (invCasoAtual && invCasoAtual.id === dados.casoId) return;
+      invCasoParceiro = {
+        casoId: String(dados.casoId),
+        titulo: String(dados.titulo || ""),
+        tema: dados.tema || "",
+        minutos: Number(dados.minutos || 0),
+        jogador: Number(dados.jogador),
+        ts: Date.now()
+      };
+      if (vista === "vInvestigacao" && !invCasoAtual) {
+        if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+        invRender();
+      }
+    });
+    window.LPCoreBroadcast.escutar("inv_caso_saiu", dados => {
+      if (!dados || !dados.casoId) return;
+      if (invCasoParceiro && invCasoParceiro.casoId === dados.casoId) {
+        invCasoParceiro = null;
+        if (vista === "vInvestigacao" && !invCasoAtual) invRender();
+      }
+    });
+  }
+
+  function invObterBannerAtivo() {
+    if (invCasoParceiro && Date.now() - invCasoParceiro.ts < 30 * 60000) {
+      const pParc = invPartidas.find(p => p.caso === invCasoParceiro.casoId);
+      const encerrado = pParc && (pParc.estado === "concluido" || pParc.estado === "revelado");
+      if (!encerrado) {
+        const casoObj = invCasos.find(c => c.id === invCasoParceiro.casoId) || {
+          id: invCasoParceiro.casoId,
+          titulo: invCasoParceiro.titulo,
+          tema: invCasoParceiro.tema,
+          minutos: invCasoParceiro.minutos
+        };
+        const quem = nomeDe(invCasoParceiro.jogador) || "Parceiro";
+        return {
+          caso: casoObj,
+          rotulo: `${quem} abriu um caso agora`,
+          aoVivo: true
+        };
+      }
+      invCasoParceiro = null;
+    }
+
+    const abertos = invPartidas
+      .filter(p => (p.estado === "envelope" || p.estado === "investigando" || p.estado === "acusacao") && p.caso !== "teste-biscoito")
+      .sort((a, b) => {
+        const ta = Date.parse(a.atualizada_em || a.criada_em || "") || 0;
+        const tb = Date.parse(b.atualizada_em || b.criada_em || "") || 0;
+        return tb - ta;
+      });
+    for (const p of abertos) {
+      const casoObj = invCasos.find(c => c.id === p.caso && !c.teste);
+      if (casoObj) {
+        return {
+          caso: casoObj,
+          rotulo: "Em andamento na sala",
+          aoVivo: false
+        };
+      }
+    }
+    return null;
+  }
 
   function invSortearDaLista(elegiveis) {
     if (!elegiveis || !elegiveis.length) return { caso: null, todosResolvidos: false };
@@ -10740,6 +10819,25 @@
     cab.appendChild(cabLinha);
     cab.appendChild(el("p", "inv-sub", "Cada um abre seu envelope no celular e vocês cruzam as pistas pela conversa."));
     raiz.appendChild(cab);
+
+    // Banner de acesso rápido (caso aberto pelo parceiro ou em andamento na sala)
+    const bannerInfo = invObterBannerAtivo();
+    if (bannerInfo && bannerInfo.caso) {
+      const bc = bannerInfo.caso;
+      const banner = el("div", "inv-ativo-banner" + (bannerInfo.aoVivo ? " ao-vivo" : ""));
+      const bTxt = el("div", "inv-ativo-txt");
+      bTxt.appendChild(el("span", "inv-ativo-rotulo", bannerInfo.rotulo));
+      bTxt.appendChild(el("strong", "inv-ativo-titulo", bc.titulo || bc.id));
+      const partesMeta = [];
+      if (bc.tema && INV_TEMA_NOME[bc.tema]) partesMeta.push(INV_TEMA_NOME[bc.tema]);
+      if (bc.minutos) partesMeta.push(`~${bc.minutos} min`);
+      if (partesMeta.length) bTxt.appendChild(el("span", "inv-ativo-meta", partesMeta.join(" · ")));
+      const bEntrar = el("button", "primary inv-ativo-btn", "Entrar no caso");
+      bEntrar.type = "button";
+      bEntrar.addEventListener("click", () => invAbrirCaso(bc));
+      banner.append(bTxt, bEntrar);
+      raiz.appendChild(banner);
+    }
 
     // Filtros
     const filtros = el("div", "inv-filtros");
@@ -12259,6 +12357,10 @@
   if ($("invVoltar")) {
     $("invVoltar").addEventListener("click", () => {
       if (invCasoAtual) {
+        const saiuCasoId = invCasoAtual.id;
+        if (window.LPCoreBroadcast && saiuCasoId && saiuCasoId !== "teste-biscoito") {
+          window.LPCoreBroadcast.enviar("inv_caso_saiu", { casoId: saiuCasoId, jogador: eu }, { throttleMs: 0 });
+        }
         if (window.InvImersao) window.InvImersao.desconectar();
         if (window.InvFase2) window.InvFase2.desconectar();
         invPararAudio();

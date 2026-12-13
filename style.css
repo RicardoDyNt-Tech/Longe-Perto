@@ -1985,5 +1985,11 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-sorteio-sinopse{margin:0; font-size:var(--t-sec); line-height:1.5; color:var(--ink)}
 .inv-sorteio-acoes{display:flex; flex-direction:column; gap:8px}
 .inv-sorteio-outro{display:inline-flex; align-items:center; justify-content:center; gap:8px}
+.inv-ativo-banner{display:flex; flex-direction:column; gap:var(--esp-2); padding:14px 16px; border-radius:var(--r-c); border:1px solid var(--acc); background:var(--acc-soft); margin-bottom:var(--esp-3)}
+.inv-ativo-txt{display:flex; flex-direction:column; gap:3px; min-width:0}
+.inv-ativo-rotulo{font-size:var(--t-rotulo); font-weight:500; text-transform:uppercase; letter-spacing:.06em; color:var(--acc)}
+.inv-ativo-titulo{font-family:var(--serif); font-size:var(--t-h2); line-height:1.25; color:var(--ink); overflow-wrap:break-word}
+.inv-ativo-meta{font-size:var(--t-sec); color:var(--muted)}
+.inv-ativo-btn{width:100%}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}.lacre-selo,.lacre-progresso,.lacre-dica{transition:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}
