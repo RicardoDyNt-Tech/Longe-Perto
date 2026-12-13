@@ -7,6 +7,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(LongePertoWidgetPlugin.class);
+        registerPlugin(LongePertoBiometriaPlugin.class);
         super.onCreate(savedInstanceState);
         // O site já se adapta à largura da tela. Sem isto, o WebView aumenta o texto junto com a
         // "fonte grande" do Android e o layout estoura; fica igual ao site aberto no Chrome.

@@ -4,4 +4,5 @@
     <string name="title_activity_main">Longe &amp; Perto</string>
     <string name="package_name">io.github.ricardodynt.longeperto</string>
     <string name="custom_url_scheme">io.github.ricardodynt.longeperto</string>
+    <string name="widget_descricao">Contagem regressiva do reencontro e último carinho recebido</string>
 </resources>

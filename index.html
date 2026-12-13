@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="stylesheet" href="style.css?v=86">
+<link rel="stylesheet" href="style.css?v=87">
 <script>(function(){try{var t=localStorage.getItem("lp-tema");if(t==="noite"||t==="papel")document.documentElement.setAttribute("data-tema",t);}catch(e){}})();</script>
 </head>
 <body>
@@ -870,6 +870,18 @@
                 <span class="config-dica">Desligado por padrão para não atrapalhar a chamada.</span>
               </div>
               <button type="button" class="tema-btn" id="btnPrefSom" aria-pressed="false">Desligado</button>
+            </div>
+          </div>
+        </section>
+        <section class="perfil-bloco" id="perfilBiometria" aria-labelledby="perfilBiometriaTitulo" hidden>
+          <h3 class="casa-h3" id="perfilBiometriaTitulo">Privacidade no app</h3>
+          <div class="perfil-sens-lista">
+            <div class="perfil-sens-item">
+              <div class="perfil-sens-txt">
+                <strong>Trava por biometria</strong>
+                <span class="config-dica">Pede digital, rosto ou PIN do aparelho ao abrir o app.</span>
+              </div>
+              <button type="button" class="tema-btn" id="btnPrefBiometria" aria-pressed="false">Desligada</button>
             </div>
           </div>
         </section>
@@ -1871,6 +1883,15 @@
     <p id="carinhoTexto"></p>
   </div>
 
+  <div class="bio-trava" id="bioTrava" hidden role="dialog" aria-modal="true" aria-label="App bloqueado">
+    <div class="bio-trava-card">
+      <span class="bio-trava-ic"><svg class="icone icone-24" aria-hidden="true"><use href="icones.svg#lock"/></svg></span>
+      <h2>Longe &amp; Perto bloqueado</h2>
+      <p class="extras-sub">Use sua digital, rosto ou PIN do aparelho para continuar.</p>
+      <button class="primary" id="bioDesbloquear" type="button">Desbloquear</button>
+    </div>
+  </div>
+
   <div class="env-abrindo" id="envAbrindo" hidden role="dialog" aria-label="Envelope aberto">
     <div class="env-papel">
       <p class="env-de" id="envAbrindoDe"></p>
@@ -2078,8 +2099,8 @@
 <script src="jogos/cronica-interativa.js?v=1"></script>
 <script src="investigacao-imersao.js?v=6"></script>
 <script src="investigacao-fase2.js?v=4"></script>
-<script src="app.js?v=85"></script>
-<script src="nativo.js?v=59"></script>
+<script src="app.js?v=86"></script>
+<script src="nativo.js?v=60"></script>
 <script>
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     addEventListener("load", () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {}));

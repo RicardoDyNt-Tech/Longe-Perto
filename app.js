@@ -1849,6 +1849,86 @@
       $("reencontroHora").value = vale && st.r.length > 10 ? st.r.slice(11, 16) : "";
     }
     tickContador();
+    agendarWidgetNativo();
+  }
+
+  let _widgetTimer = null;
+  function agendarWidgetNativo() {
+    if (_widgetTimer) clearTimeout(_widgetTimer);
+    _widgetTimer = setTimeout(() => {
+      _widgetTimer = null;
+      if (!estado) return;
+      const o = 1 - eu;
+      const nOutro = nomeDe(o);
+      const st = situacaoReencontro(estado);
+      let txtReencontro = "Marquem o próximo reencontro";
+      if (st.fase === "juntos") {
+        txtReencontro = "Juntos de novo";
+      } else if (st.fase === "agora") {
+        txtReencontro = "É hoje o reencontro";
+      } else if (st.fase === "contando" && st.r) {
+        const diff = Math.max(0, alvoReencontro(st.r) - Date.now());
+        const dias = Math.ceil(diff / 86400000);
+        txtReencontro = dias <= 1 ? "Falta menos de 1 dia" : `Faltam ${dias} dias`;
+      }
+      let txtCarinho = "";
+      const recadoRecente = Array.isArray(recados) ? recados.find(x => x.de === o) : null;
+      const hOutro = typeof humorDe === "function" ? humorDe(o) : null;
+      if (hOutro && HUMOR_ROTULOS[hOutro.valor]) {
+        txtCarinho = `${nOutro}: ${HUMOR_ROTULOS[hOutro.valor]}${hOutro.nota ? ` · ${hOutro.nota}` : ""}`;
+      } else if (recadoRecente && recadoRecente.texto) {
+        txtCarinho = `${nOutro}: ${recadoRecente.texto}`;
+      } else {
+        txtCarinho = nOutro ? `Sala com ${nOutro}` : "Abra o app para sincronizar";
+      }
+      window.dispatchEvent(new CustomEvent("lp:widget-dados", {
+        detail: {
+          titulo: "Longe & Perto",
+          reencontro: txtReencontro,
+          carinho: txtCarinho
+        }
+      }));
+      if (codigo && (eu === 0 || eu === 1)) {
+        window.dispatchEvent(new CustomEvent("lp:sessao-ativa", { detail: { sala: codigo, jogador: eu } }));
+      }
+    }, 180);
+  }
+
+  let _ultimoTokenPush = null;
+  let _ultimoRegPushChave = "";
+  async function registrarTokenPushAtivo(token, plataforma) {
+    if (token) _ultimoTokenPush = String(token);
+    if (!_ultimoTokenPush || !codigo || (eu !== 0 && eu !== 1)) return;
+    const chave = `${codigo}:${eu}:${_ultimoTokenPush}`;
+    if (chave === _ultimoRegPushChave) return;
+    _ultimoRegPushChave = chave;
+    try {
+      await sb.rpc("registrar_dispositivo", {
+        p_sala: codigo,
+        p_jogador: eu,
+        p_token: _ultimoTokenPush,
+        p_plataforma: plataforma || "android"
+      });
+    } catch {
+      _ultimoRegPushChave = "";
+    }
+  }
+  window.addEventListener("lp:push-token", ev => {
+    const d = ev && ev.detail;
+    if (d && d.token) registrarTokenPushAtivo(d.token, d.plataforma);
+  });
+
+  function dispararPush(tipo, titulo, corpo) {
+    if (!codigo || (eu !== 0 && eu !== 1) || !sb || !sb.functions) return;
+    sb.functions.invoke("enviar-push", {
+      body: {
+        sala: codigo,
+        de: eu,
+        tipo,
+        titulo: String(titulo || "Longe & Perto").slice(0, 80),
+        corpo: String(corpo || "").slice(0, 180)
+      }
+    }).catch(() => {});
   }
 
   function salvarReencontro() {
@@ -2745,6 +2825,7 @@
     $("dlgDengo").close();
     dengoSel = [];
     linhaV5("dengos", "INSERT", data);
+    dispararPush("dengo", `${nomeDe(eu)} pediu um dengo`, mensagem || "Abra o app para ver o pedido de dengo.");
     $("dengoMeu").hidden = false;
     desenharDengo();
   }
@@ -2956,6 +3037,7 @@
     $("humorOutroCaras").setAttribute("aria-label", h ? `${nome}: ${HUMOR_ROTULOS[h.valor] || ""}` : "");
     $("humorOutroNota").hidden = !(h && h.nota); $("humorOutroNota").textContent = h && h.nota ? `“${h.nota}”` : "";
     $("humorOutroVazio").hidden = !!h; $("humorOutroVazio").textContent = `${nome} ainda não disse como está hoje`;
+    agendarWidgetNativo();
     // dicas do Manual no humor baixo
     const dicas = $("humorDicas"); dicas.textContent = "";
     if (h && h.valor <= 2) {
@@ -4249,6 +4331,11 @@
     $("salvarEnvelope").disabled = false;
     if (error) return erro("erroEnvelope", "Não consegui guardar o envelope. Confira a internet e tente de novo.");
     linhaV5("envelopes", "INSERT", data);
+    dispararPush(
+      "envelope",
+      tipo === "mensagem" ? `Novo envelope de ${nomeDe(eu)}` : `Desafio surpresa de ${nomeDe(eu)}`,
+      tipo === "mensagem" ? "Entrem juntos na sala para romper o lacre." : "Vai aparecer como sua primeira carta na próxima partida."
+    );
     $("dlgEnvelope").close();
   }
 
@@ -5143,6 +5230,7 @@
     const { data, error } = await sb.from("carinhos").insert({ sala: codigo, de: eu, tipo }).select("*").single();
     if (error) return erro("erroJogo", "Não consegui mandar o carinho. Confira a internet e tente de novo.");
     linhaV5("carinhos", "INSERT", data);
+    dispararPush("carinho", `${nomeDe(eu)} mandou carinho`, `${nomeDe(eu)} ${CARINHOS[tipo][1]}`);
     $("carinhoEnviado").textContent = `${CARINHOS[tipo][0]} enviado`;
     setTimeout(() => { $("carinhoEnviado").textContent = ""; }, 2000);
   }
@@ -8492,6 +8580,7 @@
     $("recadoEnviar").disabled = false;
     if (error || !data) return erro("erroRecado", "Não consegui deixar o recado. Confira a internet.");
     linhaRecado("INSERT", data);
+    dispararPush("recado", `Recado de ${nomeDe(eu)}`, texto.slice(0, 120));
     $("dlgRecado").close();
   }
   async function marcarLido(r) {
@@ -8526,6 +8615,7 @@
       : `Recado deixado. ${nomeDe(o)} ainda não viu.`;
     const recebidos = recados.filter(x => x.de === o);
     $("cardRecadosSub").textContent = recebidos.length ? `${recebidos.length} ${recebidos.length === 1 ? "recebido" : "recebidos"}` : "Sem resposta, só carinho";
+    agendarWidgetNativo();
     if ($("vRecados").hidden) return;
     $("recadosVazio").hidden = !!recebidos.length;
     const ul = $("recadosLista"); ul.textContent = "";
