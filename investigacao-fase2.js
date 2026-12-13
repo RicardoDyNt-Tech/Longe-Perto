@@ -559,14 +559,18 @@
     }
   }
 
-  function criarAvatarResiliente(s) {
+  function criarAvatarResiliente(s, casoIdArg) {
     const wrap = el("div", "inv-q-avatar");
     const inicial = ((s && s.nome ? String(s.nome).trim()[0] : "?") || "?").toUpperCase();
-    if (!s || !s.retrato) {
+    const casoObj = typeof cfg.getCaso === "function" ? cfg.getCaso() : null;
+    const casoId = casoIdArg || (casoObj && casoObj.id) || casoAtivo || "";
+    const rawRetrato = s && s.retrato ? String(s.retrato).trim() : "";
+    const caminho = rawRetrato || (casoId && s && s.id ? `casos/${casoId}/${s.id}` : "");
+    if (!caminho) {
       wrap.appendChild(el("span", "inv-q-avatar-ini", inicial));
       return wrap;
     }
-    const base = String(s.retrato).replace(/\.(jpg|jpeg|png|svg|webp)$/i, "");
+    const base = caminho.replace(/\.(jpg|jpeg|png|svg|webp)$/i, "");
     const exts = [".jpg", ".png", ".svg"];
     let idx = 0;
     const img = document.createElement("img");
