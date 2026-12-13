@@ -95,6 +95,21 @@
     saiuEm = 0;
   }
 
+  // ---------- widget da tela inicial (Android) ----------
+  let ultimoWidget = null;
+  function enviarWidget(dados) {
+    if (!dados || typeof dados !== "object") return;
+    ultimoWidget = dados;
+    const W = plugin("LongePertoWidget");
+    if (!W || typeof W.atualizar !== "function") return;
+    W.atualizar({
+      titulo: String(dados.titulo || "Longe & Perto").slice(0, 48),
+      reencontro: String(dados.reencontro || "Marquem o próximo reencontro").slice(0, 64),
+      carinho: String(dados.carinho || "").slice(0, 110)
+    }).catch(() => {});
+  }
+  window.addEventListener("lp:widget-dados", ev => enviarWidget(ev.detail));
+
   function iniciar() {
     const App = plugin("App");
     if (App) {
@@ -103,6 +118,7 @@
     }
     boasVindas();
     ajustarBarra();
+    if (ultimoWidget) enviarWidget(ultimoWidget);
     new MutationObserver(ajustarBarra).observe(document.body, { attributes: true, attributeFilter: ["data-modo", "class", "style"] });
     if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { estiloAtual = null; ajustarBarra(); });
   }

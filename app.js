@@ -1849,6 +1849,46 @@
       $("reencontroHora").value = vale && st.r.length > 10 ? st.r.slice(11, 16) : "";
     }
     tickContador();
+    agendarWidgetNativo();
+  }
+
+  let _widgetTimer = null;
+  function agendarWidgetNativo() {
+    if (_widgetTimer) clearTimeout(_widgetTimer);
+    _widgetTimer = setTimeout(() => {
+      _widgetTimer = null;
+      if (!estado) return;
+      const o = 1 - eu;
+      const nOutro = nomeDe(o);
+      const st = situacaoReencontro(estado);
+      let txtReencontro = "Marquem o próximo reencontro";
+      if (st.fase === "juntos") {
+        txtReencontro = "Juntos de novo";
+      } else if (st.fase === "agora") {
+        txtReencontro = "É hoje o reencontro";
+      } else if (st.fase === "contando" && st.r) {
+        const diff = Math.max(0, alvoReencontro(st.r) - Date.now());
+        const dias = Math.ceil(diff / 86400000);
+        txtReencontro = dias <= 1 ? "Falta menos de 1 dia" : `Faltam ${dias} dias`;
+      }
+      let txtCarinho = "";
+      const recadoRecente = Array.isArray(recados) ? recados.find(x => x.de === o) : null;
+      const hOutro = typeof humorDe === "function" ? humorDe(o) : null;
+      if (hOutro && HUMOR_ROTULOS[hOutro.valor]) {
+        txtCarinho = `${nOutro}: ${HUMOR_ROTULOS[hOutro.valor]}${hOutro.nota ? ` · ${hOutro.nota}` : ""}`;
+      } else if (recadoRecente && recadoRecente.texto) {
+        txtCarinho = `${nOutro}: ${recadoRecente.texto}`;
+      } else {
+        txtCarinho = nOutro ? `Sala com ${nOutro}` : "Abra o app para sincronizar";
+      }
+      window.dispatchEvent(new CustomEvent("lp:widget-dados", {
+        detail: {
+          titulo: "Longe & Perto",
+          reencontro: txtReencontro,
+          carinho: txtCarinho
+        }
+      }));
+    }, 180);
   }
 
   function salvarReencontro() {
@@ -2956,6 +2996,7 @@
     $("humorOutroCaras").setAttribute("aria-label", h ? `${nome}: ${HUMOR_ROTULOS[h.valor] || ""}` : "");
     $("humorOutroNota").hidden = !(h && h.nota); $("humorOutroNota").textContent = h && h.nota ? `“${h.nota}”` : "";
     $("humorOutroVazio").hidden = !!h; $("humorOutroVazio").textContent = `${nome} ainda não disse como está hoje`;
+    agendarWidgetNativo();
     // dicas do Manual no humor baixo
     const dicas = $("humorDicas"); dicas.textContent = "";
     if (h && h.valor <= 2) {
@@ -8526,6 +8567,7 @@
       : `Recado deixado. ${nomeDe(o)} ainda não viu.`;
     const recebidos = recados.filter(x => x.de === o);
     $("cardRecadosSub").textContent = recebidos.length ? `${recebidos.length} ${recebidos.length === 1 ? "recebido" : "recebidos"}` : "Sem resposta, só carinho";
+    agendarWidgetNativo();
     if ($("vRecados").hidden) return;
     $("recadosVazio").hidden = !!recebidos.length;
     const ul = $("recadosLista"); ul.textContent = "";
