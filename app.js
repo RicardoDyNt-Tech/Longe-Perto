@@ -11462,14 +11462,17 @@
     dlg.showModal();
   }
 
-  function invCriarRetrato(s) {
+  function invCriarRetrato(s, casoIdArg) {
     const wrap = el("div", "inv-retrato-wrap");
-    const inicial = ((s.nome || "?").trim()[0] || "?").toUpperCase();
-    if (!s.retrato) {
+    const inicial = ((s && s.nome ? String(s.nome).trim()[0] : "?") || "?").toUpperCase();
+    const casoId = casoIdArg || (invCasoAtual && invCasoAtual.id) || (invPartidaAtual && invPartidaAtual.caso) || "";
+    const rawRetrato = s && s.retrato ? String(s.retrato).trim() : "";
+    const caminho = rawRetrato || (casoId && s && s.id ? `casos/${casoId}/${s.id}` : "");
+    if (!caminho) {
       wrap.appendChild(el("span", "inv-retrato-inicial", inicial));
       return wrap;
     }
-    const base = String(s.retrato).replace(/\.(jpg|jpeg|png|svg|webp)$/i, "");
+    const base = caminho.replace(/\.(jpg|jpeg|png|svg|webp)$/i, "");
     const exts = [".jpg", ".png", ".svg"];
     let idx = 0;
     const img = document.createElement("img");
