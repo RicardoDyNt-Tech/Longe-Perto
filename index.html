@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="stylesheet" href="style.css?v=88">
+<link rel="stylesheet" href="style.css?v=89">
 <script>(function(){try{var t=localStorage.getItem("lp-tema");if(t==="noite"||t==="papel")document.documentElement.setAttribute("data-tema",t);}catch(e){}})();</script>
 </head>
 <body>
@@ -223,6 +223,7 @@
               <p class="cumprir-titulo"><svg class="icone icone-18" aria-hidden="true"><use href="icones.svg#frame"/></svg> Uma cápsula de espelho abre hoje</p>
               <button class="primary" type="button" data-abre="vCapsulas">Abrir</button>
             </div>
+            <div class="casa-bloco dia-ruim-card" id="casaDiaRuim" hidden role="status"></div>
             <div class="casa-bloco recado calmo" id="casaRecado" hidden role="status">
               <p class="cumprir-titulo" id="recadoTitulo"></p>
               <p class="recado-texto" id="recadoTexto"></p>
@@ -245,6 +246,7 @@
             <button type="button" class="para-atalho" id="atalhoMaos"><span class="lista-ic"><svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#heart-handshake"/></svg></span><span>Mãos juntas</span></button>
             <button type="button" class="para-atalho" id="atalhoHumor"><span class="lista-ic"><svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#smile"/></svg></span><span>Meu humor</span></button>
           </div>
+          <button type="button" class="secondary dia-ruim-atalho" id="abrirDiaRuim"><svg class="icone icone-16" aria-hidden="true"><use href="icones.svg#hand-heart"/></svg> <span id="abrirDiaRuimTxt">Dia difícil</span></button>
         </section>
 
         <section class="inicio-secao" id="blocoJogar">
@@ -818,10 +820,12 @@
           <summary>Meu avatar</summary>
           <div class="avatar-modo-seg" id="avatarModoSeg" role="group" aria-label="Tipo de avatar">
             <button type="button" class="inv-seg-btn" data-avatar-modo="inicial" aria-pressed="true">Inicial</button>
+            <button type="button" class="inv-seg-btn" data-avatar-modo="ilustrado" aria-pressed="false">Ilustrado</button>
             <button type="button" class="inv-seg-btn" data-avatar-modo="foto" aria-pressed="false">Foto</button>
           </div>
           <div class="emoji-grade" id="emojiGrade" role="group" aria-label="Emoji do avatar" hidden></div>
           <div class="cor-grade" id="corGrade" role="group" aria-label="Cor do avatar"></div>
+          <div class="avatar-ilus-grade" id="avatarIlusGrade" role="group" aria-label="Avatar ilustrado" hidden></div>
           <div class="avatar-foto-painel" id="avatarFotoPainel" hidden>
             <div class="avatar-foto-previa" id="avatarFotoPrevia"></div>
             <p class="config-dica avatar-foto-dica">Use uma foto do seu rosto. Ela aparece para os dois.</p>
@@ -1883,6 +1887,30 @@
     <p id="carinhoTexto"></p>
   </div>
 
+  <dialog class="dia-ruim-dlg" id="dlgDiaRuim" aria-labelledby="dlgDiaRuimTitulo">
+    <form id="formDiaRuim" method="dialog">
+      <div class="folha-topo">
+        <h2 id="dlgDiaRuimTitulo">Dia difícil</h2>
+        <button class="folha-fechar" id="fecharDiaRuim" type="button" aria-label="Fechar"><svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#x"/></svg></button>
+      </div>
+      <p class="extras-sub">Escolha um sinal claro para avisar sem precisar explicar muito.</p>
+      <div class="dia-ruim-opcoes" id="diaRuimOpcoes" role="radiogroup" aria-label="Sinal de cuidado">
+        <button type="button" class="dia-ruim-op" data-sinal="silencio" aria-pressed="true">Quero só companhia silenciosa</button>
+        <button type="button" class="dia-ruim-op" data-sinal="distrair" aria-pressed="false">Me distrai com algo leve</button>
+        <button type="button" class="dia-ruim-op" data-sinal="desabafar" aria-pressed="false">Preciso desabafar agora</button>
+        <button type="button" class="dia-ruim-op" data-sinal="audio" aria-pressed="false">Me manda um áudio longo</button>
+      </div>
+      <label class="field">O que ajuda hoje?
+        <input type="text" id="diaRuimNota" maxlength="140" autocomplete="off" placeholder="Opcional — uma frase curta">
+      </label>
+      <p class="erro" id="erroDiaRuim" role="alert"></p>
+      <div class="row">
+        <button class="secondary" id="cancelarDiaRuim" type="button">Agora não</button>
+        <button class="primary" id="enviarDiaRuim" type="submit">Avisar com carinho</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="bio-trava" id="bioTrava" hidden role="dialog" aria-modal="true" aria-label="App bloqueado">
     <div class="bio-trava-card">
       <span class="bio-trava-ic"><svg class="icone icone-24" aria-hidden="true"><use href="icones.svg#lock"/></svg></span>
@@ -2099,7 +2127,8 @@
 <script src="jogos/cronica-interativa.js?v=1"></script>
 <script src="investigacao-imersao.js?v=6"></script>
 <script src="investigacao-fase2.js?v=4"></script>
-<script src="app.js?v=87"></script>
+<script src="avatares.js?v=1"></script>
+<script src="app.js?v=88"></script>
 <script src="nativo.js?v=60"></script>
 <script>
   if ("serviceWorker" in navigator && location.protocol !== "file:") {

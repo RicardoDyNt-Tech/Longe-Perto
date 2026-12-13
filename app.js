@@ -1402,6 +1402,7 @@
     if (p.autor) carta.autor = p.autor;
     if (p.rodadas) carta.rodadas = p.rodadas;
     if (p.segundos) carta.segundos = p.segundos;
+    if (p.especial) carta.especial = true;
     if (p.tipo === "sequencia") carta.etapas = etapasDe(p);
     return carta;
   }
@@ -1505,7 +1506,7 @@
     let data = [], error = null;
     for (let de = 0; ; de += 1000) {
       const r = await sb.from("cartas")
-        .select("id, sala, tipo, nivel, texto, midia, autor, rodadas, segundos, etapas, modo")
+        .select("id, sala, tipo, nivel, texto, midia, autor, rodadas, segundos, etapas, modo, especial")
         .or("sala.is.null,sala.eq." + c)
         .eq("ativa", true)
         .order("id", { ascending: true })
@@ -1624,6 +1625,8 @@
         payload => juntarCofre(payload.new))
       .on("postgres_changes", { event: "*", schema: "public", table: "recados", filter: `sala=eq.${c}` },
         payload => { if (c === codigo) linhaRecado(payload.eventType, payload.eventType === "DELETE" ? payload.old : payload.new); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "dias_ruins", filter: `sala=eq.${c}` },
+        payload => { if (c === codigo) linhaDiaRuim(payload.eventType, payload.eventType === "DELETE" ? payload.old : payload.new); })
       .on("postgres_changes", { event: "*", schema: "public", table: "clausulas_sala", filter: `sala=eq.${c}` },
         payload => { if (c === codigo) linhaClausula(payload.eventType, payload.eventType === "DELETE" ? payload.old : payload.new); })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "cofre", filter: `sala=eq.${c}` },
@@ -1708,6 +1711,7 @@
     campanhas = []; roteirosCampanha = {}; carregarCampanhas(c);
     enredos = []; carregarEnredos(c);
     recados = []; marcandoLido = new Set(); carregarRecados(c);
+    diasRuins = []; if (fixa) carregarDiasRuins(c); else desenharDiaRuim();
     clausulasCat = []; clausulasSala = []; carregarClausulas(c);
     cardapioEnviaram = []; cardapioMatch = null; cardapioPingVisto = null;
     setTimeout(() => { if (c === codigo) statusCardapio(); }, 800);
@@ -1717,7 +1721,7 @@
     posicoes = []; marcasPos = []; carregarPosicoes(c);
     vistos = [null, null]; ultimoVistoGravado = 0; carregarVistos(c);
     nossas = []; if (fixa) carregarNossas(c);
-    manuais = [{}, {}]; avatarFotos = [null, null]; avatarModoAba = null; clearTimeout(timerManual); timerManual = null; $("manualForm").textContent = ""; statusManual("");
+    manuais = [{}, {}]; avatarFotos = [null, null]; avatarIlustracoes = [null, null]; avatarModoAba = null; clearTimeout(timerManual); timerManual = null; $("manualForm").textContent = ""; statusManual("");
     if (fixa) carregarManuais(c);
     modelos = []; dengoSel = []; dengoRespondendo = null; $("dengoMeu").hidden = true;
     if (fixa) carregarModelos(c);
@@ -2374,9 +2378,11 @@
   // ---------- v7: Manual de mim (um por pessoa, tabela manuais) ----------
   let manuais = [{}, {}];            // campos de cada jogador
   let avatarFotos = [null, null];    // foto do avatar (data URL) de cada jogador
-  let avatarModoAba = null;          // "inicial" | "foto"
+  let avatarIlustracoes = [null, null]; // id de ilustração SVG (window.LPAvatares) de cada jogador
+  let avatarModoAba = null;          // "inicial" | "ilustrado" | "foto"
   let timerManual = null, salvandoManual = 0;
   const validarFotoAvatar = v => (typeof v === "string" && /^data:image\/(webp|jpeg|png);base64,/i.test(v) && v.length <= 60000) ? v : null;
+  const validarIlustracaoAvatar = v => (typeof v === "string" && window.LPAvatares && window.LPAvatares.obter(v)) ? v : null;
   const LINGUAGENS = { palavras: "Palavras de afirmação", tempo: "Tempo de qualidade", presentes: "Presentes", servico: "Atos de serviço", toque: "Toque físico" };
   const TAMANHOS = [["camiseta", "Camiseta"], ["calca", "Calça"], ["calcado", "Calçado"], ["anel", "Anel"]];
   // [campo, rótulo, limite, tipo, dica]
@@ -2417,9 +2423,9 @@
     return out;
   }
   async function carregarManuais(c) {
-    let { data, error } = await sb.from("manuais").select("jogador, campos, avatar_foto").eq("sala", c);
+    let { data, error } = await sb.from("manuais").select("jogador, campos, avatar_foto, avatar_ilustracao").eq("sala", c);
     if (error) {
-      const fb = await sb.from("manuais").select("jogador, campos").eq("sala", c);
+      const fb = await sb.from("manuais").select("jogador, campos, avatar_foto").eq("sala", c);
       data = fb.data; error = fb.error;
     }
     if (c !== codigo || error || !data) return;
@@ -2427,6 +2433,7 @@
       if (r.jogador === 0 || r.jogador === 1) {
         manuais[r.jogador] = limparManual(r.campos);
         if ("avatar_foto" in r) avatarFotos[r.jogador] = validarFotoAvatar(r.avatar_foto);
+        if ("avatar_ilustracao" in r) avatarIlustracoes[r.jogador] = validarIlustracaoAvatar(r.avatar_ilustracao);
       }
     });
     manualMudou(true);
@@ -2434,6 +2441,7 @@
   function receberManual(r) {
     if (!r || (r.jogador !== 0 && r.jogador !== 1) || r.sala !== codigo) return;
     if ("avatar_foto" in r) avatarFotos[r.jogador] = validarFotoAvatar(r.avatar_foto);
+    if ("avatar_ilustracao" in r) avatarIlustracoes[r.jogador] = validarIlustracaoAvatar(r.avatar_ilustracao);
     // o meu, enquanto estou editando, fica como está neste aparelho
     if (r.jogador === eu && (timerManual || salvandoManual)) { manualMudou(false); return; }
     manuais[r.jogador] = limparManual(r.campos);
@@ -2467,6 +2475,7 @@
       jogador: eu,
       campos: limparManual(manuais[eu]),
       avatar_foto: avatarFotos[eu] || null,
+      avatar_ilustracao: avatarIlustracoes[eu] || null,
       atualizado_em: new Date().toISOString()
     }, { onConflict: "sala,jogador" });
     salvandoManual--;
@@ -2485,6 +2494,27 @@
       jogador: eu,
       campos: limparManual(manuais[eu]),
       avatar_foto: avatarFotos[eu],
+      avatar_ilustracao: avatarIlustracoes[eu] || null,
+      atualizado_em: new Date().toISOString()
+    }, { onConflict: "sala,jogador" });
+    salvandoManual--;
+    if (c !== codigo) return;
+    statusManual(error ? "Não consegui salvar. Confira a internet." : "Salvo");
+  }
+  async function salvarIlustracaoAvatar(novaIlustracao, limparFoto) {
+    if (!codigo || (eu !== 0 && eu !== 1)) return;
+    avatarIlustracoes[eu] = validarIlustracaoAvatar(novaIlustracao);
+    if (limparFoto) avatarFotos[eu] = null;
+    manualMudou(false);
+    salvandoManual++;
+    statusManual("Salvando…");
+    const c = codigo;
+    const { error } = await sb.from("manuais").upsert({
+      sala: c,
+      jogador: eu,
+      campos: limparManual(manuais[eu]),
+      avatar_foto: avatarFotos[eu] || null,
+      avatar_ilustracao: avatarIlustracoes[eu],
       atualizado_em: new Date().toISOString()
     }, { onConflict: "sala,jogador" });
     salvandoManual--;
@@ -2503,16 +2533,17 @@
     desenharManualOutro();
   }
   function desenharEscolhaAvatar() {
-    const a = avatarDe(eu), c = $("corGrade");
+    const a = avatarDe(eu), c = $("corGrade"), gIlus = $("avatarIlusGrade");
     if ($("emojiGrade")) $("emojiGrade").hidden = true;
-    if (!avatarModoAba) avatarModoAba = a.foto ? "foto" : "inicial";
+    if (!avatarModoAba) avatarModoAba = a.foto ? "foto" : (a.ilustracao ? "ilustrado" : "inicial");
     const emAjuste = $("avatarAjustePainel") && !$("avatarAjustePainel").hidden;
     if ($("avatarModoSeg")) {
       $("avatarModoSeg").querySelectorAll("[data-avatar-modo]").forEach(b => {
         b.setAttribute("aria-pressed", b.dataset.avatarModo === avatarModoAba ? "true" : "false");
       });
     }
-    c.hidden = avatarModoAba !== "inicial" || emAjuste;
+    c.hidden = (avatarModoAba !== "inicial" && avatarModoAba !== "ilustrado") || emAjuste;
+    if (gIlus) gIlus.hidden = avatarModoAba !== "ilustrado" || emAjuste;
     if ($("avatarFotoPainel")) $("avatarFotoPainel").hidden = avatarModoAba !== "foto" || emAjuste;
     if ($("avatarFotoPrevia")) {
       $("avatarFotoPrevia").textContent = "";
@@ -2523,9 +2554,32 @@
     PALETA_AVATAR.forEach(cor => {
       const b = el("button", "cor-op"); b.type = "button"; b.style.background = cor;
       b.setAttribute("aria-label", "Cor " + cor); b.setAttribute("aria-pressed", String(a.cor === cor));
-      b.addEventListener("click", () => { mudarManual(m => { m.avatarCor = cor; }); manualMudou(false); });
+      b.addEventListener("click", () => {
+        if (avatarModoAba === "inicial" && (avatarFotos[eu] || avatarIlustracoes[eu])) {
+          avatarFotos[eu] = null;
+          avatarIlustracoes[eu] = null;
+        }
+        mudarManual(m => { m.avatarCor = cor; });
+        manualMudou(false);
+      });
       c.appendChild(b);
     });
+    if (gIlus && window.LPAvatares) {
+      gIlus.textContent = "";
+      window.LPAvatares.LISTA.forEach(item => {
+        const b = el("button", "avatar-ilus-op");
+        b.type = "button";
+        b.setAttribute("aria-label", item.nome);
+        b.setAttribute("aria-pressed", String(a.ilustracao === item.id && !a.foto));
+        const svg = window.LPAvatares.criarSvg(item.id, "avatar-svg");
+        if (svg) b.appendChild(svg);
+        b.addEventListener("click", () => {
+          if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+          salvarIlustracaoAvatar(item.id, true);
+        });
+        gIlus.appendChild(b);
+      });
+    }
   }
 
   // Ajuste e recorte de foto do avatar (256x256 WebP/JPEG <= 60KB)
@@ -3629,7 +3683,8 @@
     const m = manuais[i] || {};
     return {
       cor: PALETA_AVATAR.includes(m.avatarCor) ? m.avatarCor : CORES_AVATAR[i],
-      foto: avatarFotos[i] || null
+      foto: avatarFotos[i] || null,
+      ilustracao: avatarIlustracoes[i] || null
     };
   }
   function iniciais(nome) {
@@ -3647,6 +3702,10 @@
       img.src = a.foto;
       img.addEventListener("error", () => { x.textContent = ini; });
       x.appendChild(img);
+    } else if (a.ilustracao && window.LPAvatares) {
+      const svg = window.LPAvatares.criarSvg(a.ilustracao, "avatar-svg");
+      if (svg) x.appendChild(svg);
+      else x.textContent = ini;
     } else {
       x.textContent = ini;
     }
@@ -7111,8 +7170,12 @@
     desenharMarcas(c);
     desenharPosCarta(e);
     desenharPoseCarta(e);
-    $("selo").hidden = !c.evento;
-    $("selo").textContent = !c.evento ? "" : c.tipo === "missao_dupla" ? "Evento especial · Missão em dupla" : c.tipo === "sequencia" ? "Evento especial · Em etapas" : "Evento especial";
+    const ehEspecialRom = !!(c.especial && c.nivel === "romantico");
+    $("selo").hidden = !c.evento && !ehEspecialRom;
+    $("selo").textContent = c.evento
+      ? (c.tipo === "missao_dupla" ? "Evento especial · Missão em dupla" : c.tipo === "sequencia" ? "Evento especial · Em etapas" : "Evento especial")
+      : (ehEspecialRom ? "Especial" : "");
+    if ($("card")) $("card").classList.toggle("carta-especial", ehEspecialRom);
     $("kind").textContent = c.recusa ? "Prenda por recusar o efeito"
       : c.motivo === "duelo" ? "Prenda por perder o duelo"
         : c.motivo === "quebra" ? "Prenda por quebrar o efeito"
@@ -8629,6 +8692,166 @@
   }
   manualMudouFns.push(desenharRecados);
   addEventListener("visibilitychange", () => { if (!document.hidden) desenharRecados(); });
+
+  // ---------- v2.1: Modo Dias Ruins na Casa do Casal ----------
+  const SINAIS_DIA_RUIM = {
+    silencio: "Quero só companhia silenciosa",
+    distrair: "Me distrai com algo leve",
+    desabafar: "Preciso desabafar agora",
+    audio: "Me manda um áudio longo"
+  };
+  let diasRuins = [];
+  let diaRuimSinalSel = "silencio";
+
+  async function carregarDiasRuins(c) {
+    if (!c) return;
+    const { data, error } = await sb.from("dias_ruins")
+      .select("*")
+      .eq("sala", c)
+      .eq("ativo", true)
+      .order("atualizado_em", { ascending: false })
+      .limit(4);
+    if (c !== codigo || error) return;
+    diasRuins = Array.isArray(data) ? data : [];
+    desenharDiaRuim();
+  }
+
+  function linhaDiaRuim(ev, row) {
+    if (!row || !row.id) return;
+    if (ev === "DELETE" || row.ativo === false) {
+      diasRuins = diasRuins.filter(x => x.id !== row.id);
+    } else {
+      diasRuins = [row, ...diasRuins.filter(x => x.id !== row.id)];
+    }
+    desenharDiaRuim();
+  }
+
+  function desenharDiaRuim() {
+    const box = $("casaDiaRuim");
+    if (!box) return;
+    const ativos = diasRuins.filter(x => x.ativo);
+    const meuAtivo = ativos.find(x => x.jogador === eu) || null;
+    const outroAtivo = ativos.find(x => x.jogador !== eu) || null;
+
+    if ($("abrirDiaRuimTxt")) {
+      $("abrirDiaRuimTxt").textContent = meuAtivo ? "Dia difícil (ativo)" : "Dia difícil";
+    }
+    if ($("abrirDiaRuim")) {
+      $("abrirDiaRuim").classList.toggle("ativo", !!meuAtivo);
+    }
+
+    const alvo = outroAtivo || meuAtivo;
+    if (!estado || !estado.fixa || !alvo) {
+      box.hidden = true;
+      box.textContent = "";
+      return;
+    }
+
+    box.hidden = false;
+    box.textContent = "";
+    const ehOutro = alvo.jogador !== eu;
+    const nomeAlvo = nomeDe(alvo.jogador) || "Parceiro";
+
+    const topo = el("div", "dia-ruim-topo");
+    topo.append(
+      avatarEl(alvo.jogador, "mini"),
+      el("span", "dia-ruim-rotulo", ehOutro ? `${nomeAlvo} sinalizou um dia difícil` : "Seu sinal de dia difícil está ativo")
+    );
+    box.appendChild(topo);
+
+    box.appendChild(el("p", "dia-ruim-sinal", SINAIS_DIA_RUIM[alvo.sinal] || "Precisando de cuidado hoje"));
+    if (alvo.nota) {
+      box.appendChild(el("p", "dia-ruim-nota", `“${alvo.nota}”`));
+    }
+    if (alvo.resposta) {
+      const quemResp = ehOutro ? "Você respondeu" : `${nomeDe(1 - eu) || "Parceiro"} respondeu`;
+      box.appendChild(el("p", "dia-ruim-resp", `${quemResp}: ${alvo.resposta}`));
+    }
+
+    const acoes = el("div", "dia-ruim-acoes");
+    if (ehOutro) {
+      ["Estou aqui com você", "Te ligando agora"].forEach(txt => {
+        const b = el("button", alvo.resposta === txt ? "primary" : "secondary", txt);
+        b.type = "button";
+        b.addEventListener("click", () => responderDiaRuim(alvo, txt));
+        acoes.appendChild(b);
+      });
+    } else {
+      const bEnc = el("button", "secondary", "Estou melhor");
+      bEnc.type = "button";
+      bEnc.addEventListener("click", () => encerrarDiaRuim(alvo));
+      acoes.appendChild(bEnc);
+    }
+    box.appendChild(acoes);
+  }
+
+  function abrirModalDiaRuim() {
+    if (!estado || !estado.fixa || !$("dlgDiaRuim")) return;
+    diaRuimSinalSel = "silencio";
+    if ($("diaRuimNota")) $("diaRuimNota").value = "";
+    erro("erroDiaRuim", "");
+    document.querySelectorAll("#diaRuimOpcoes .dia-ruim-op").forEach(b => {
+      b.setAttribute("aria-pressed", String(b.dataset.sinal === diaRuimSinalSel));
+    });
+    $("dlgDiaRuim").showModal();
+  }
+
+  async function ativarDiaRuim(ev) {
+    ev.preventDefault();
+    if (!codigo || !estado || !estado.fixa) return;
+    const nota = ($("diaRuimNota") ? $("diaRuimNota").value : "").trim().slice(0, 140) || null;
+    if ($("enviarDiaRuim")) $("enviarDiaRuim").disabled = true;
+    await sb.from("dias_ruins").update({ ativo: false, atualizado_em: new Date().toISOString() }).eq("sala", codigo).eq("jogador", eu).eq("ativo", true);
+    const { data, error } = await sb.from("dias_ruins")
+      .insert({ sala: codigo, jogador: eu, sinal: diaRuimSinalSel, nota, ativo: true })
+      .select("*")
+      .single();
+    if ($("enviarDiaRuim")) $("enviarDiaRuim").disabled = false;
+    if (error || !data) return erro("erroDiaRuim", "Não consegui avisar agora. Confira a internet.");
+    if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+    linhaDiaRuim("INSERT", data);
+    dispararPush("carinho", `${nomeDe(eu)} sinalizou um dia difícil`, SINAIS_DIA_RUIM[diaRuimSinalSel] + (nota ? ` · ${nota}` : ""));
+    if ($("dlgDiaRuim") && $("dlgDiaRuim").open) $("dlgDiaRuim").close();
+  }
+
+  async function responderDiaRuim(row, texto) {
+    if (!row || !row.id) return;
+    const atualizado_em = new Date().toISOString();
+    const { data, error } = await sb.from("dias_ruins")
+      .update({ resposta: texto, atualizado_em })
+      .eq("id", row.id)
+      .select("*")
+      .single();
+    if (error) return erro("erroJogo", "Não consegui enviar a resposta.");
+    if (window.LPSensorial) window.LPSensorial.vibrar("sucesso");
+    linhaDiaRuim("UPDATE", data || { ...row, resposta: texto, atualizado_em });
+    dispararPush("carinho", `${nomeDe(eu)} respondeu ao seu sinal`, texto);
+  }
+
+  async function encerrarDiaRuim(row) {
+    if (!row || !row.id) return;
+    const atualizado_em = new Date().toISOString();
+    const { error } = await sb.from("dias_ruins")
+      .update({ ativo: false, atualizado_em })
+      .eq("id", row.id);
+    if (error) return erro("erroJogo", "Não consegui atualizar agora.");
+    linhaDiaRuim("UPDATE", { ...row, ativo: false, atualizado_em });
+  }
+
+  manualMudouFns.push(desenharDiaRuim);
+  if ($("abrirDiaRuim")) $("abrirDiaRuim").addEventListener("click", abrirModalDiaRuim);
+  if ($("fecharDiaRuim")) $("fecharDiaRuim").addEventListener("click", () => $("dlgDiaRuim").close());
+  if ($("cancelarDiaRuim")) $("cancelarDiaRuim").addEventListener("click", () => $("dlgDiaRuim").close());
+  if ($("formDiaRuim")) $("formDiaRuim").addEventListener("submit", ativarDiaRuim);
+  document.querySelectorAll("#diaRuimOpcoes .dia-ruim-op").forEach(b => {
+    b.addEventListener("click", () => {
+      diaRuimSinalSel = b.dataset.sinal || "silencio";
+      document.querySelectorAll("#diaRuimOpcoes .dia-ruim-op").forEach(x => {
+        x.setAttribute("aria-pressed", String(x === b));
+      });
+      if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+    });
+  });
 
   // ---------- v9: companhia silenciosa (pelo broadcast da sala; não grava nada além do tempo) ----------
   let emCompanhia = false, compOutro = { ativo: false, visto: 0, saiu: false }, compJuntoDesde = null, compUltimoToque = 0;
