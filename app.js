@@ -1596,7 +1596,7 @@
     $("dicaFixa").hidden = !e.fixa;
     ultimoVencedor = e.vencedor === undefined ? null : e.vencedor;
     carregarHistorico(c);
-    invCasoAtual = null; invPartidaAtual = null; invDossie = null; invRelatorio = null; invNotas = [];
+    invCasoAtual = null; invPartidaAtual = null; invDossie = null; invRelatorio = null; invNotas = []; invCasoParceiro = null;
     invCarregarPrateleira();
     invAplicarVisibilidade();
     jogosAplicarVisibilidade();
@@ -10506,6 +10506,16 @@
       }
       invCasoAtual = caso;
       invPartidaAtual = partida;
+      if (invCasoParceiro && invCasoParceiro.casoId === caso.id) invCasoParceiro = null;
+      if (window.LPCoreBroadcast && caso.id !== "teste-biscoito" && !caso.teste) {
+        window.LPCoreBroadcast.enviar("inv_caso_aberto", {
+          casoId: caso.id,
+          titulo: caso.titulo,
+          tema: caso.tema,
+          minutos: caso.minutos,
+          jogador: eu
+        }, { throttleMs: 0 });
+      }
       invAba = "dossie";
       invRelatorio = null;
       invDossie = null;
@@ -10524,6 +10534,171 @@
   }
 
   let invEscolheuUmCelular = false;
+  let invUltimoSorteadoId = null;
+  let invCasoParceiro = null;
+
+  if (window.LPCoreBroadcast && typeof window.LPCoreBroadcast.escutar === "function") {
+    window.LPCoreBroadcast.escutar("inv_caso_aberto", dados => {
+      if (!dados || !dados.casoId || dados.casoId === "teste-biscoito") return;
+      if (Number(dados.jogador) === eu) return;
+      if (invCasoAtual && invCasoAtual.id === dados.casoId) return;
+      invCasoParceiro = {
+        casoId: String(dados.casoId),
+        titulo: String(dados.titulo || ""),
+        tema: dados.tema || "",
+        minutos: Number(dados.minutos || 0),
+        jogador: Number(dados.jogador),
+        ts: Date.now()
+      };
+      if (vista === "vInvestigacao" && !invCasoAtual) {
+        if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+        invRender();
+      }
+    });
+    window.LPCoreBroadcast.escutar("inv_caso_saiu", dados => {
+      if (!dados || !dados.casoId) return;
+      if (invCasoParceiro && invCasoParceiro.casoId === dados.casoId) {
+        invCasoParceiro = null;
+        if (vista === "vInvestigacao" && !invCasoAtual) invRender();
+      }
+    });
+  }
+
+  function invObterBannerAtivo() {
+    if (invCasoParceiro && Date.now() - invCasoParceiro.ts < 30 * 60000) {
+      const pParc = invPartidas.find(p => p.caso === invCasoParceiro.casoId);
+      const encerrado = pParc && (pParc.estado === "concluido" || pParc.estado === "revelado");
+      if (!encerrado) {
+        const casoObj = invCasos.find(c => c.id === invCasoParceiro.casoId) || {
+          id: invCasoParceiro.casoId,
+          titulo: invCasoParceiro.titulo,
+          tema: invCasoParceiro.tema,
+          minutos: invCasoParceiro.minutos
+        };
+        const quem = nomeDe(invCasoParceiro.jogador) || "Parceiro";
+        return {
+          caso: casoObj,
+          rotulo: `${quem} abriu um caso agora`,
+          aoVivo: true
+        };
+      }
+      invCasoParceiro = null;
+    }
+
+    const abertos = invPartidas
+      .filter(p => (p.estado === "envelope" || p.estado === "investigando" || p.estado === "acusacao") && p.caso !== "teste-biscoito")
+      .sort((a, b) => {
+        const ta = Date.parse(a.atualizada_em || a.criada_em || "") || 0;
+        const tb = Date.parse(b.atualizada_em || b.criada_em || "") || 0;
+        return tb - ta;
+      });
+    for (const p of abertos) {
+      const casoObj = invCasos.find(c => c.id === p.caso && !c.teste);
+      if (casoObj) {
+        return {
+          caso: casoObj,
+          rotulo: "Em andamento na sala",
+          aoVivo: false
+        };
+      }
+    }
+    return null;
+  }
+
+  function invSortearDaLista(elegiveis) {
+    if (!elegiveis || !elegiveis.length) return { caso: null, todosResolvidos: false };
+    const naoResolvidos = elegiveis.filter(c => {
+      const p = invPartidas.find(x => x.caso === c.id);
+      return !(p && (p.estado === "concluido" || p.estado === "revelado"));
+    });
+    const todosResolvidos = naoResolvidos.length === 0;
+    const base = todosResolvidos ? elegiveis : naoResolvidos;
+    const pool = base.length > 1 && invUltimoSorteadoId
+      ? base.filter(c => c.id !== invUltimoSorteadoId)
+      : base;
+    const escolhido = pool[Math.floor(Math.random() * pool.length)] || base[0];
+    if (escolhido) invUltimoSorteadoId = escolhido.id;
+    return { caso: escolhido, todosResolvidos, totalBase: base.length };
+  }
+
+  function invAbrirModalSorteio(elegiveis) {
+    if (!elegiveis || !elegiveis.length) return;
+    let dlg = $("dlgInvSorteio");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "dlgInvSorteio";
+      dlg.className = "inv-sorteio-dlg";
+      dlg.setAttribute("aria-labelledby", "invSorteioTitulo");
+      document.body.appendChild(dlg);
+    }
+
+    const desenharSorteio = () => {
+      if (window.LPSensorial) {
+        window.LPSensorial.vibrar("toque");
+        window.LPSensorial.som("clique");
+      }
+      const { caso, todosResolvidos, totalBase } = invSortearDaLista(elegiveis);
+      if (!caso) return;
+      dlg.textContent = "";
+
+      const topo = el("div", "folha-topo");
+      const h2 = el("h2", "", "Caso sorteado");
+      h2.id = "invSorteioTitulo";
+      const bFecharX = el("button", "folha-fechar");
+      bFecharX.type = "button";
+      bFecharX.setAttribute("aria-label", "Fechar");
+      bFecharX.appendChild(invIcone("x", 20));
+      bFecharX.addEventListener("click", () => dlg.close());
+      topo.append(h2, bFecharX);
+      dlg.appendChild(topo);
+
+      if (todosResolvidos) {
+        dlg.appendChild(el("p", "inv-sorteio-aviso", "Todos os casos deste filtro já foram resolvidos"));
+      }
+
+      const card = el("div", "inv-sorteio-card");
+      const cardTopo = el("div", "inv-caso-topo");
+      const icBox = el("div", "inv-caso-ic");
+      icBox.appendChild(invIcone(caso.icone || "search", 20));
+      const meta = el("div", "inv-caso-meta");
+      const tLinha = el("div", "inv-caso-titulo-linha");
+      tLinha.appendChild(el("h3", "inv-caso-titulo", caso.titulo));
+      if (caso.selo && INV_SELOS[caso.selo]) {
+        tLinha.appendChild(el("span", "inv-selo", INV_SELOS[caso.selo]));
+      }
+      meta.appendChild(tLinha);
+      const chips = el("div", "inv-sorteio-meta");
+      if (INV_TEMA_NOME[caso.tema]) chips.appendChild(el("span", "inv-sorteio-chip", INV_TEMA_NOME[caso.tema]));
+      chips.appendChild(el("span", "inv-sorteio-chip", `~${caso.minutos} min`));
+      chips.appendChild(el("span", "inv-sorteio-chip", `Dificuldade ${caso.dificuldade}/3`));
+      meta.appendChild(chips);
+      cardTopo.append(icBox, meta);
+      card.appendChild(cardTopo);
+      card.appendChild(el("p", "inv-sorteio-sinopse", caso.sinopse || ""));
+      dlg.appendChild(card);
+
+      const acoes = el("div", "inv-sorteio-acoes");
+      const bAbrir = el("button", "primary", "Abrir caso");
+      bAbrir.type = "button";
+      bAbrir.addEventListener("click", () => {
+        dlg.close();
+        invAbrirCaso(caso);
+      });
+      const bOutro = el("button", "secondary inv-sorteio-outro");
+      bOutro.type = "button";
+      bOutro.disabled = totalBase <= 1;
+      bOutro.append(invIcone("shuffle", 16), el("span", "", "Sortear outro"));
+      bOutro.addEventListener("click", desenharSorteio);
+      const bFechar = el("button", "linkbtn", "Fechar");
+      bFechar.type = "button";
+      bFechar.addEventListener("click", () => dlg.close());
+      acoes.append(bAbrir, bOutro, bFechar);
+      dlg.appendChild(acoes);
+    };
+
+    desenharSorteio();
+    if (!dlg.open) dlg.showModal();
+  }
 
   async function invCarregarEstadoCaso() {
     if (!invPartidaAtual || !codigo) return;
@@ -10644,6 +10819,25 @@
     cab.appendChild(cabLinha);
     cab.appendChild(el("p", "inv-sub", "Cada um abre seu envelope no celular e vocês cruzam as pistas pela conversa."));
     raiz.appendChild(cab);
+
+    // Banner de acesso rápido (caso aberto pelo parceiro ou em andamento na sala)
+    const bannerInfo = invObterBannerAtivo();
+    if (bannerInfo && bannerInfo.caso) {
+      const bc = bannerInfo.caso;
+      const banner = el("div", "inv-ativo-banner" + (bannerInfo.aoVivo ? " ao-vivo" : ""));
+      const bTxt = el("div", "inv-ativo-txt");
+      bTxt.appendChild(el("span", "inv-ativo-rotulo", bannerInfo.rotulo));
+      bTxt.appendChild(el("strong", "inv-ativo-titulo", bc.titulo || bc.id));
+      const partesMeta = [];
+      if (bc.tema && INV_TEMA_NOME[bc.tema]) partesMeta.push(INV_TEMA_NOME[bc.tema]);
+      if (bc.minutos) partesMeta.push(`~${bc.minutos} min`);
+      if (partesMeta.length) bTxt.appendChild(el("span", "inv-ativo-meta", partesMeta.join(" · ")));
+      const bEntrar = el("button", "primary inv-ativo-btn", "Entrar no caso");
+      bEntrar.type = "button";
+      bEntrar.addEventListener("click", () => invAbrirCaso(bc));
+      banner.append(bTxt, bEntrar);
+      raiz.appendChild(banner);
+    }
 
     // Filtros
     const filtros = el("div", "inv-filtros");
@@ -10803,8 +10997,16 @@
         return true;
       });
 
+      const elegiveisSorteio = filtrados.filter(c => {
+        if (c.id === "teste-biscoito" || c.teste) return false;
+        const p = invPartidas.find(x => x.caso === c.id);
+        const bloq = !p && invProntos !== null && !invProntos.has(c.id);
+        return !bloq;
+      });
+
       resLinha.textContent = "";
-      resLinha.appendChild(el("span", "", `${filtrados.length} ${filtrados.length === 1 ? "caso" : "casos"}`));
+      const resEsq = el("div", "inv-resultado-esq");
+      resEsq.appendChild(el("span", "", `${filtrados.length} ${filtrados.length === 1 ? "caso" : "casos"}`));
       const temFiltro = invFiltroTema !== "todos" || invFiltroSelo !== "todos" || invFiltroFmt !== "todos" || invFiltroDif !== "todas" || invFiltroStatus !== "todos" || !!invBusca;
       if (temFiltro) {
         const btnLimpar = el("button", "linkbtn", "Limpar filtros");
@@ -10819,8 +11021,14 @@
           invSalvarFiltros();
           invRender();
         });
-        resLinha.appendChild(btnLimpar);
+        resEsq.appendChild(btnLimpar);
       }
+      const btnSortear = el("button", "secondary inv-sorteio-btn");
+      btnSortear.type = "button";
+      btnSortear.disabled = elegiveisSorteio.length === 0;
+      btnSortear.append(invIcone("shuffle", 16), el("span", "", "Sortear caso"));
+      btnSortear.addEventListener("click", () => invAbrirModalSorteio(elegiveisSorteio));
+      resLinha.append(resEsq, btnSortear);
 
       lista.textContent = "";
       if (!filtrados.length) {
@@ -12149,6 +12357,10 @@
   if ($("invVoltar")) {
     $("invVoltar").addEventListener("click", () => {
       if (invCasoAtual) {
+        const saiuCasoId = invCasoAtual.id;
+        if (window.LPCoreBroadcast && saiuCasoId && saiuCasoId !== "teste-biscoito") {
+          window.LPCoreBroadcast.enviar("inv_caso_saiu", { casoId: saiuCasoId, jogador: eu }, { throttleMs: 0 });
+        }
         if (window.InvImersao) window.InvImersao.desconectar();
         if (window.InvFase2) window.InvFase2.desconectar();
         invPararAudio();
