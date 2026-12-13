@@ -181,6 +181,50 @@
   }
   window.addEventListener("lp:widget-dados", ev => enviarWidget(ev.detail));
 
+  // ---------- push notifications (FCM no APK Android) ----------
+  let tokenPushAtual = null;
+  let pushIniciado = false;
+  function emitirTokenPush() {
+    if (!tokenPushAtual) return;
+    window.dispatchEvent(new CustomEvent("lp:push-token", {
+      detail: { token: tokenPushAtual, plataforma: "android" }
+    }));
+  }
+  async function iniciarPush() {
+    if (pushIniciado) return;
+    const Push = plugin("PushNotifications");
+    if (!Push || typeof Push.checkPermissions !== "function") return;
+    pushIniciado = true;
+    try {
+      if (typeof Push.createChannel === "function") {
+        await Push.createChannel({
+          id: "longe_perto_geral",
+          name: "Longe & Perto",
+          description: "Carinhos, recados, pedidos de dengo e envelopes",
+          importance: 4,
+          visibility: 1
+        }).catch(() => {});
+      }
+      Push.addListener("registration", t => {
+        if (t && t.value) {
+          tokenPushAtual = String(t.value);
+          emitirTokenPush();
+        }
+      });
+      let perm = await Push.checkPermissions();
+      if (perm && perm.receive === "prompt") {
+        perm = await Push.requestPermissions();
+      }
+      if (perm && perm.receive === "granted") {
+        await Push.register();
+      }
+    } catch {}
+  }
+  window.addEventListener("lp:sessao-ativa", () => {
+    iniciarPush();
+    emitirTokenPush();
+  });
+
   function iniciar() {
     const App = plugin("App");
     if (App) {
@@ -190,6 +234,7 @@
     boasVindas();
     ajustarBarra();
     iniciarBiometria();
+    iniciarPush();
     if (ultimoWidget) enviarWidget(ultimoWidget);
     new MutationObserver(ajustarBarra).observe(document.body, { attributes: true, attributeFilter: ["data-modo", "class", "style"] });
     if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { estiloAtual = null; ajustarBarra(); });

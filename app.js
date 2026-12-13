@@ -1888,7 +1888,47 @@
           carinho: txtCarinho
         }
       }));
+      if (codigo && (eu === 0 || eu === 1)) {
+        window.dispatchEvent(new CustomEvent("lp:sessao-ativa", { detail: { sala: codigo, jogador: eu } }));
+      }
     }, 180);
+  }
+
+  let _ultimoTokenPush = null;
+  let _ultimoRegPushChave = "";
+  async function registrarTokenPushAtivo(token, plataforma) {
+    if (token) _ultimoTokenPush = String(token);
+    if (!_ultimoTokenPush || !codigo || (eu !== 0 && eu !== 1)) return;
+    const chave = `${codigo}:${eu}:${_ultimoTokenPush}`;
+    if (chave === _ultimoRegPushChave) return;
+    _ultimoRegPushChave = chave;
+    try {
+      await sb.rpc("registrar_dispositivo", {
+        p_sala: codigo,
+        p_jogador: eu,
+        p_token: _ultimoTokenPush,
+        p_plataforma: plataforma || "android"
+      });
+    } catch {
+      _ultimoRegPushChave = "";
+    }
+  }
+  window.addEventListener("lp:push-token", ev => {
+    const d = ev && ev.detail;
+    if (d && d.token) registrarTokenPushAtivo(d.token, d.plataforma);
+  });
+
+  function dispararPush(tipo, titulo, corpo) {
+    if (!codigo || (eu !== 0 && eu !== 1) || !sb || !sb.functions) return;
+    sb.functions.invoke("enviar-push", {
+      body: {
+        sala: codigo,
+        de: eu,
+        tipo,
+        titulo: String(titulo || "Longe & Perto").slice(0, 80),
+        corpo: String(corpo || "").slice(0, 180)
+      }
+    }).catch(() => {});
   }
 
   function salvarReencontro() {
@@ -2785,6 +2825,7 @@
     $("dlgDengo").close();
     dengoSel = [];
     linhaV5("dengos", "INSERT", data);
+    dispararPush("dengo", `${nomeDe(eu)} pediu um dengo`, mensagem || "Abra o app para ver o pedido de dengo.");
     $("dengoMeu").hidden = false;
     desenharDengo();
   }
@@ -4290,6 +4331,11 @@
     $("salvarEnvelope").disabled = false;
     if (error) return erro("erroEnvelope", "Não consegui guardar o envelope. Confira a internet e tente de novo.");
     linhaV5("envelopes", "INSERT", data);
+    dispararPush(
+      "envelope",
+      tipo === "mensagem" ? `Novo envelope de ${nomeDe(eu)}` : `Desafio surpresa de ${nomeDe(eu)}`,
+      tipo === "mensagem" ? "Entrem juntos na sala para romper o lacre." : "Vai aparecer como sua primeira carta na próxima partida."
+    );
     $("dlgEnvelope").close();
   }
 
@@ -5184,6 +5230,7 @@
     const { data, error } = await sb.from("carinhos").insert({ sala: codigo, de: eu, tipo }).select("*").single();
     if (error) return erro("erroJogo", "Não consegui mandar o carinho. Confira a internet e tente de novo.");
     linhaV5("carinhos", "INSERT", data);
+    dispararPush("carinho", `${nomeDe(eu)} mandou carinho`, `${nomeDe(eu)} ${CARINHOS[tipo][1]}`);
     $("carinhoEnviado").textContent = `${CARINHOS[tipo][0]} enviado`;
     setTimeout(() => { $("carinhoEnviado").textContent = ""; }, 2000);
   }
@@ -8533,6 +8580,7 @@
     $("recadoEnviar").disabled = false;
     if (error || !data) return erro("erroRecado", "Não consegui deixar o recado. Confira a internet.");
     linhaRecado("INSERT", data);
+    dispararPush("recado", `Recado de ${nomeDe(eu)}`, texto.slice(0, 120));
     $("dlgRecado").close();
   }
   async function marcarLido(r) {
