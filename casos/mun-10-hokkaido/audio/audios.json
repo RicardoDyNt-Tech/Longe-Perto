@@ -1,0 +1,14 @@
+{
+ "docs": {
+  "dep-aiko-1": "3cfec56c6bfe",
+  "dep-aiko-2": "b6078a12410e",
+  "dep-harris-1": "5bd1c74529f6",
+  "dep-harris-2": "e6e01a2c7b74",
+  "dep-mariana-1": "97192976e1d7",
+  "dep-mariana-2": "89aba342d9a5",
+  "dep-rina": "807256b52235",
+  "dep-sato": "518ca03a4bb2",
+  "dep-takeshi": "67387d1cf810"
+ },
+ "servico": "speechify"
+}

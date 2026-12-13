@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-ferraz": "c657aae133bc",
+  "dep-iris": "57c7f6bf4621",
+  "dep-kaio": "90dcd5530f4e",
+  "dep-ot4": "7c98cb783919",
+  "dep-zara": "3643bdc9b2ba"
+ },
+ "servico": "speechify"
+}

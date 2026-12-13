@@ -1,0 +1,14 @@
+{
+ "docs": {
+  "dep-aelis": "9779df1d5eb5",
+  "dep-edmar": "c1eb2fd83f58",
+  "dep-guarda-cofre": "703290597aeb",
+  "dep-hadrin": "d1344f346367",
+  "dep-kestrel": "f710b4be184f",
+  "dep-malric": "1a5c44385456",
+  "dep-maud": "86f1f780b962",
+  "dep-organista": "312462aa71c5",
+  "dep-sacerdotisa": "ef991b25a4d7"
+ },
+ "servico": "speechify"
+}

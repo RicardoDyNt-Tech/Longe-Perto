@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-doran": "895a2ae244be",
+  "dep-escudeira": "9cb8dc0a87db",
+  "dep-hask": "1df254983c5c",
+  "dep-neri": "8f19baefa2ce",
+  "dep-tamara": "63778a4630ef",
+  "dep-ulric": "cdabf950b718"
+ },
+ "servico": "speechify"
+}

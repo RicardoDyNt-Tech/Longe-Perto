@@ -1,0 +1,14 @@
+{
+ "docs": {
+  "dep-caninana": "bb7ee72de7fc",
+  "dep-cozinheira": "4d747cc4a93f",
+  "dep-leonel": "0c7f914e661c",
+  "dep-maria-1": "be56500ac1c5",
+  "dep-norato": "3d29da2a6033",
+  "dep-pescador": "a0465a5ff1f1",
+  "dep-rosinha": "9745cf5ba897",
+  "dep-sanfoneiro": "f83113b55bec",
+  "dep-tiburcio": "92ff9b29b82d"
+ },
+ "servico": "speechify"
+}

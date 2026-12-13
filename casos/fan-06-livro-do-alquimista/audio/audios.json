@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-bram": "dd874e2b8f12",
+  "dep-criada": "e43f58bc622e",
+  "dep-quill": "3f916e21f66b",
+  "dep-seraphine": "ca4c4141e734",
+  "dep-tess": "44a09d490b7d"
+ },
+ "servico": "speechify"
+}

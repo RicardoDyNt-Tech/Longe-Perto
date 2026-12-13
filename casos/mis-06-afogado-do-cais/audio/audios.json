@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-afonso": "568822dd10d5",
+  "dep-bento": "dcf52cb808d5",
+  "dep-chico": "5aaa09ed06e1",
+  "dep-lola": "9d8f0994e731",
+  "dep-rocha": "f7fc0bd80b68"
+ },
+ "servico": "speechify"
+}

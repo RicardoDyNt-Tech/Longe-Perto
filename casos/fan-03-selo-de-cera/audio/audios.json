@@ -1,0 +1,9 @@
+{
+ "docs": {
+  "dep-bastiao": "d77a0bee0ca9",
+  "dep-isolde": "41e8c92e07e8",
+  "dep-mira": "0832f93d0f21",
+  "dep-ravel": "088ef45145a8"
+ },
+ "servico": "speechify"
+}

@@ -1,0 +1,13 @@
+{
+ "docs": {
+  "dep-celina": "799cdfeea8e1",
+  "dep-gabriel": "979f250e4159",
+  "dep-hector": "53970734b8e3",
+  "dep-indigo-1": "5b023a86c43f",
+  "dep-indigo-2": "fd3a26a0787c",
+  "dep-olga": "38e191c6c7cf",
+  "dep-porteiro": "8dd2494f62b9",
+  "dep-sunmei": "099bc3ab926e"
+ },
+ "servico": "speechify"
+}

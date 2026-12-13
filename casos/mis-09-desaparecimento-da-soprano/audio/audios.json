@@ -1,0 +1,14 @@
+{
+ "docs": {
+  "dep-brandi": "399e94653d91",
+  "dep-camareira": "c08d34de4f4d",
+  "dep-diretor": "b062b8f115eb",
+  "dep-giulia": "906cb00cf19e",
+  "dep-marina": "d489089466e0",
+  "dep-ofelia": "148f1813e474",
+  "dep-pianista": "10ff409a34ea",
+  "dep-ruggero": "4f456cc3b479",
+  "dep-tito": "f1b7c7970144"
+ },
+ "servico": "speechify"
+}

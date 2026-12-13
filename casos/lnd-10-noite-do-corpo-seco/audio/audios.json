@@ -1,5 +1,13 @@
 {
  "docs": {
+  "dep-bastiao": "2a60d3b28430",
+  "dep-coveiro": "a230aa66c612",
+  "dep-filomena": "0d8450c8f6d5",
+  "dep-juca": "af81d8512e11",
+  "dep-marcia": "ce53a5cd250c",
+  "dep-mendes": "30d0220056d1",
+  "dep-padre": "5c8f779710e2",
+  "dep-rosangela": "62eeb01f252f",
   "radio-missa": "52e4bbaaa7ca"
  },
  "servico": "speechify"

@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-bors": "02dec511f03d",
+  "dep-escudeiro": "5d3d82dfb168",
+  "dep-fitch": "a1e34e50c1df",
+  "dep-marta": "c80de7d50c62",
+  "dep-percival": "735246dd3365",
+  "dep-rowena": "d144d245664c"
+ },
+ "servico": "speechify"
+}

@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-gringo": "395f40db2ee5",
+  "dep-mineirinho": "dffc9d36953c",
+  "dep-ronaldo": "5a373e214ead",
+  "dep-sandra": "62157eef9328",
+  "dep-testemunha": "a5ae16524b58",
+  "dep-zefa": "a23934381939"
+ },
+ "servico": "speechify"
+}

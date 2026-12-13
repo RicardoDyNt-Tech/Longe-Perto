@@ -1,0 +1,12 @@
+{
+ "docs": {
+  "dep-cuca": "9d60ac046979",
+  "dep-iara": "2d8b8d0b12f8",
+  "dep-lia": "d5c30fbc9fe7",
+  "dep-neco": "8c0486f9f1f2",
+  "dep-pescador": "31cf076eb3d3",
+  "dep-romao": "8102294f52e3",
+  "dep-vigia": "6c56929766d1"
+ },
+ "servico": "speechify"
+}

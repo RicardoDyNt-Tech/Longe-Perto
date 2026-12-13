@@ -1,0 +1,14 @@
+{
+ "docs": {
+  "dep-caseiro": "ed482024c895",
+  "dep-clara": "ef5d28e8fb2a",
+  "dep-diogo": "c76f690f7a09",
+  "dep-ivo": "f9c4958bc4c5",
+  "dep-livia": "e4a2aa9d7b60",
+  "dep-mel": "ce86c97cd308",
+  "dep-pais": "2d7ecc084ee1",
+  "dep-sandro": "56811b234dde",
+  "pescador": "46280d386972"
+ },
+ "servico": "speechify"
+}

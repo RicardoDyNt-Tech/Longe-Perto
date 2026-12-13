@@ -1,5 +1,11 @@
 {
  "docs": {
+  "dep-bia": "68dd596d3ca2",
+  "dep-caio": "5c7c7bd03576",
+  "dep-helena": "fa18d21ce500",
+  "dep-marlene": "a92e6b35baca",
+  "dep-nelson": "352a212ba7fe",
+  "dep-otavio": "3652304a0d61",
   "gravacao": "b32ed5491253"
  },
  "servico": "speechify"

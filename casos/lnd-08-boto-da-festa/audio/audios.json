@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-ari": "9a48a8fddf2f",
+  "dep-jefferson": "cdd64a96f1d1",
+  "dep-priscila": "30d42ded8931",
+  "dep-rosinha": "b9de6018680b",
+  "dep-tadeu": "79fc98b47b15"
+ },
+ "servico": "speechify"
+}

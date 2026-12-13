@@ -1,0 +1,12 @@
+{
+ "docs": {
+  "dep-brannoc": "2deef8bf6f2a",
+  "dep-corbin": "18061d3b9de9",
+  "dep-ilsa-1": "2a68f4cde177",
+  "dep-ilsa-2": "06c5aaf29e93",
+  "dep-olga": "4702bc471804",
+  "dep-pastor": "2f08776a2932",
+  "dep-teodric": "9982da0ab3dd"
+ },
+ "servico": "speechify"
+}

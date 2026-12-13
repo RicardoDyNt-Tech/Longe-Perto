@@ -1,0 +1,9 @@
+{
+ "docs": {
+  "dep-esther": "8f3a7bab754f",
+  "dep-grant": "cf2fbc7ca159",
+  "dep-nia": "0d2c347814f4",
+  "dep-sal": "ce15091e0e9e"
+ },
+ "servico": "speechify"
+}

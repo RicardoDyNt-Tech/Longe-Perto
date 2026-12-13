@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-corvin": "e3aa1d093969",
+  "dep-elowen": "42678c227563",
+  "dep-grum": "b624db7f5732",
+  "dep-sabra": "31e879cb89fc",
+  "dep-vigia": "e6076288b886"
+ },
+ "servico": "speechify"
+}

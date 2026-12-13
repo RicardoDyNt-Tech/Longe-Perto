@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-bianca": "335e844f9b6d",
+  "dep-ernesto": "7a1a68616f01",
+  "dep-helga": "97446c9d8c12",
+  "dep-klaus": "e29563606b04",
+  "dep-marta": "97bca802e55d"
+ },
+ "servico": "speechify"
+}

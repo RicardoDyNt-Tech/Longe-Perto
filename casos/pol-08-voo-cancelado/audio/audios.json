@@ -1,0 +1,9 @@
+{
+ "docs": {
+  "dep-marcia": "dfbf253c289e",
+  "dep-patricia": "e89ec8844d45",
+  "dep-renan": "429824fa75bb",
+  "dep-sergio": "28607114e203"
+ },
+ "servico": "speechify"
+}

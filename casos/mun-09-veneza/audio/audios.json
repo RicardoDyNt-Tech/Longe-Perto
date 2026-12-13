@@ -1,0 +1,15 @@
+{
+ "docs": {
+  "dep-alvise": "a25fa5c66b9f",
+  "dep-condessa-1": "8b63e326f1a8",
+  "dep-condessa-2": "c543731e46c9",
+  "dep-giulia": "6564be07ecaa",
+  "dep-hotel": "a161752c04d5",
+  "dep-lorenzo": "046f7a050c0f",
+  "dep-marco": "134961b0ec7d",
+  "dep-sophie": "f76f000cec02",
+  "restaurador": "1a6419343492",
+  "seguranca": "c3f1a63494f4"
+ },
+ "servico": "speechify"
+}

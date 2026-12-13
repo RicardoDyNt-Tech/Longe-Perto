@@ -1,0 +1,15 @@
+{
+ "docs": {
+  "dep-aurora-1": "97e4e5f71f23",
+  "dep-aurora-2": "d0da3c71be82",
+  "dep-editor": "08280e9e328f",
+  "dep-elias": "a9063893410b",
+  "dep-guardiao": "bce5cad59bce",
+  "dep-joana": "b75851791ee1",
+  "dep-lurdes": "bad2404f1953",
+  "dep-mateus-1": "8583a8ee39fd",
+  "dep-rui": "95ce53b0266f",
+  "dep-tobias": "c35efe886954"
+ },
+ "servico": "speechify"
+}

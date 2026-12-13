@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-dimas": "fea6e0fa0ddf",
+  "dep-firmo": "44b8b30d0331",
+  "dep-juvenal": "d9dbbd235425",
+  "dep-rosalba": "4ab986350d29",
+  "dep-tonico": "96b0cc197c61",
+  "dep-vaqueiro": "bc910355f438"
+ },
+ "servico": "speechify"
+}

@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-benicio": "9f006351c8ad",
+  "dep-edson": "6aea881fd71b",
+  "dep-juca": "de116b488a3a",
+  "dep-patricia": "8e3bc9179500",
+  "dep-rosana": "884a816ebb1f"
+ },
+ "servico": "speechify"
+}

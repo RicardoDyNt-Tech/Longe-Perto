@@ -1,5 +1,9 @@
 {
  "docs": {
+  "dep-dalva": "f122c00090dd",
+  "dep-edson": "d2ac07ac3c40",
+  "dep-rose": "d0ed0abf16c9",
+  "dep-simone": "0da2ae086576",
   "discurso": "e535d894b725"
  },
  "servico": "speechify"

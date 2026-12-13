@@ -1,5 +1,10 @@
 {
  "docs": {
+  "dep-cida": "8331a6d44f81",
+  "dep-helio": "b0b3d28752ae",
+  "dep-luciana": "9eb8a02eb1da",
+  "dep-marcos": "f4abef2943bc",
+  "dep-vania": "06b69fea772d",
   "video": "8d09bcb6fb24"
  },
  "servico": "speechify"

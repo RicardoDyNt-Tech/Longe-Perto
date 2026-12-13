@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-camareira": "635f1dda07eb",
+  "dep-clarice": "542b5da53c53",
+  "dep-davi": "29542dad1efb",
+  "dep-fernando": "06d1e0e6849d",
+  "dep-joel": "5fb738ce5004",
+  "dep-recepcao": "8851b71c75a8"
+ },
+ "servico": "speechify"
+}

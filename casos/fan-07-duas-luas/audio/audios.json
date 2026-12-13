@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-brina": "4c9c213e3a14",
+  "dep-gerd": "d9fb68229280",
+  "dep-jarl": "8b1fbc385f09",
+  "dep-juiz": "ce1d2645b9fa",
+  "dep-odile": "b6bb59eb1daf",
+  "dep-sigur": "600c28142c83"
+ },
+ "servico": "speechify"
+}

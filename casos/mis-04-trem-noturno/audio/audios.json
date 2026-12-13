@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-ezequiel": "1241f37c4d05",
+  "dep-fausto": "ca3ed100a1c5",
+  "dep-iracema": "f1e1ba5d3172",
+  "dep-moura": "fe5153946bc3",
+  "dep-nina": "b6d5b52dcfd7"
+ },
+ "servico": "speechify"
+}

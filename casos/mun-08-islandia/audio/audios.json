@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-amigo": "47acd54a686a",
+  "dep-bjorn": "fe103eea8ee5",
+  "dep-halldor": "2861fd36f586",
+  "dep-kristin": "61c7534508df",
+  "dep-lara": "2979442c1f3a",
+  "dep-paulo": "9d41f3e2debd"
+ },
+ "servico": "speechify"
+}

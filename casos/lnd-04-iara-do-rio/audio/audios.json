@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-biu": "554a9c03291c",
+  "dep-iara": "68d1a9037d6f",
+  "dep-rosa": "781fd6b4de2c",
+  "dep-testemunha": "c91d92d40aeb",
+  "dep-valdir": "9cffe3d55709"
+ },
+ "servico": "speechify"
+}

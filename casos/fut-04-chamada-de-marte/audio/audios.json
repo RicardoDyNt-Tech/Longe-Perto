@@ -1,0 +1,9 @@
+{
+ "docs": {
+  "dep-beatriz": "6e57acb7f45b",
+  "dep-gael": "9668b2a7671e",
+  "dep-kai": "86fb948c649d",
+  "dep-yara": "4210bd02fd9c"
+ },
+ "servico": "speechify"
+}

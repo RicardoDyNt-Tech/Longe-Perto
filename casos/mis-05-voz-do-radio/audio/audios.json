@@ -1,0 +1,11 @@
+{
+ "docs": {
+  "dep-benedito": "33a0f7e53a3e",
+  "dep-caldas": "48b43b4818e3",
+  "dep-lilian": "83f23442e342",
+  "dep-marta": "d3607d91808d",
+  "dep-paulo": "977c4c95a7b8",
+  "dep-vigia": "6a2896cd02cc"
+ },
+ "servico": "speechify"
+}

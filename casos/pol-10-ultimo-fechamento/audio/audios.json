@@ -1,5 +1,12 @@
 {
  "docs": {
+  "dep-caetano": "819ef4eb94d3",
+  "dep-gustavo": "99cb68249a60",
+  "dep-julia": "47ac9d157929",
+  "dep-otto": "bb7328b84368",
+  "dep-porteiro": "ea1ef54874a2",
+  "dep-ramon": "5e90bf54cbcd",
+  "dep-sueli": "271e85878353",
   "gravacao-julia": "f8f489dc25ec",
   "video-jantar": "c22d41a4e846"
  },

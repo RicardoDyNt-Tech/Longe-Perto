@@ -1,0 +1,8 @@
+{
+ "docs": {
+  "dep-cicero": "6a3696b70759",
+  "dep-lindomar": "5d352049da57",
+  "dep-zuleide": "10922ef075a5"
+ },
+ "servico": "speechify"
+}

@@ -1,0 +1,10 @@
+{
+ "docs": {
+  "dep-argus": "64b0ecf28ab6",
+  "dep-brandon": "a4a3168e8b0b",
+  "dep-leif": "bf41e208aa7b",
+  "dep-mira": "304d95568131",
+  "dep-rafa": "364d1bb9ace5"
+ },
+ "servico": "speechify"
+}

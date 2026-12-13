@@ -1,0 +1,9 @@
+{
+ "docs": {
+  "dep-bruno": "bc1ebb9c70d2",
+  "dep-carla": "1dd5286073ec",
+  "dep-ivo": "902035583e83",
+  "dep-silvia": "37038e795945"
+ },
+ "servico": "speechify"
+}

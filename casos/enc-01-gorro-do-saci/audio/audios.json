@@ -1,0 +1,9 @@
+{
+ "docs": {
+  "dep-cacador": "6cbbed833ca5",
+  "dep-iaia": "319e4f9dd780",
+  "dep-lau": "0a9525e3ee52",
+  "dep-saci": "95604d3f3f63"
+ },
+ "servico": "speechify"
+}
