@@ -2011,5 +2011,6 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .dia-ruim-opcoes{display:flex; flex-direction:column; gap:8px; margin:12px 0}
 .dia-ruim-op{width:100%; text-align:left; padding:11px 14px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); color:var(--ink); font-size:var(--t-sec)}
 .dia-ruim-op[aria-pressed="true"]{border-color:var(--acc); background:var(--acc-soft); color:var(--acc); font-weight:500}
+.card.carta-especial{border-color:var(--acc)}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}.lacre-selo,.lacre-progresso,.lacre-dica{transition:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}

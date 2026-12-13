@@ -1402,6 +1402,7 @@
     if (p.autor) carta.autor = p.autor;
     if (p.rodadas) carta.rodadas = p.rodadas;
     if (p.segundos) carta.segundos = p.segundos;
+    if (p.especial) carta.especial = true;
     if (p.tipo === "sequencia") carta.etapas = etapasDe(p);
     return carta;
   }
@@ -1505,7 +1506,7 @@
     let data = [], error = null;
     for (let de = 0; ; de += 1000) {
       const r = await sb.from("cartas")
-        .select("id, sala, tipo, nivel, texto, midia, autor, rodadas, segundos, etapas, modo")
+        .select("id, sala, tipo, nivel, texto, midia, autor, rodadas, segundos, etapas, modo, especial")
         .or("sala.is.null,sala.eq." + c)
         .eq("ativa", true)
         .order("id", { ascending: true })
@@ -7169,8 +7170,12 @@
     desenharMarcas(c);
     desenharPosCarta(e);
     desenharPoseCarta(e);
-    $("selo").hidden = !c.evento;
-    $("selo").textContent = !c.evento ? "" : c.tipo === "missao_dupla" ? "Evento especial · Missão em dupla" : c.tipo === "sequencia" ? "Evento especial · Em etapas" : "Evento especial";
+    const ehEspecialRom = !!(c.especial && c.nivel === "romantico");
+    $("selo").hidden = !c.evento && !ehEspecialRom;
+    $("selo").textContent = c.evento
+      ? (c.tipo === "missao_dupla" ? "Evento especial · Missão em dupla" : c.tipo === "sequencia" ? "Evento especial · Em etapas" : "Evento especial")
+      : (ehEspecialRom ? "Especial" : "");
+    if ($("card")) $("card").classList.toggle("carta-especial", ehEspecialRom);
     $("kind").textContent = c.recusa ? "Prenda por recusar o efeito"
       : c.motivo === "duelo" ? "Prenda por perder o duelo"
         : c.motivo === "quebra" ? "Prenda por quebrar o efeito"
