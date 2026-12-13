@@ -1624,6 +1624,8 @@
         payload => juntarCofre(payload.new))
       .on("postgres_changes", { event: "*", schema: "public", table: "recados", filter: `sala=eq.${c}` },
         payload => { if (c === codigo) linhaRecado(payload.eventType, payload.eventType === "DELETE" ? payload.old : payload.new); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "dias_ruins", filter: `sala=eq.${c}` },
+        payload => { if (c === codigo) linhaDiaRuim(payload.eventType, payload.eventType === "DELETE" ? payload.old : payload.new); })
       .on("postgres_changes", { event: "*", schema: "public", table: "clausulas_sala", filter: `sala=eq.${c}` },
         payload => { if (c === codigo) linhaClausula(payload.eventType, payload.eventType === "DELETE" ? payload.old : payload.new); })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "cofre", filter: `sala=eq.${c}` },
@@ -1708,6 +1710,7 @@
     campanhas = []; roteirosCampanha = {}; carregarCampanhas(c);
     enredos = []; carregarEnredos(c);
     recados = []; marcandoLido = new Set(); carregarRecados(c);
+    diasRuins = []; if (fixa) carregarDiasRuins(c); else desenharDiaRuim();
     clausulasCat = []; clausulasSala = []; carregarClausulas(c);
     cardapioEnviaram = []; cardapioMatch = null; cardapioPingVisto = null;
     setTimeout(() => { if (c === codigo) statusCardapio(); }, 800);
@@ -8684,6 +8687,166 @@
   }
   manualMudouFns.push(desenharRecados);
   addEventListener("visibilitychange", () => { if (!document.hidden) desenharRecados(); });
+
+  // ---------- v2.1: Modo Dias Ruins na Casa do Casal ----------
+  const SINAIS_DIA_RUIM = {
+    silencio: "Quero só companhia silenciosa",
+    distrair: "Me distrai com algo leve",
+    desabafar: "Preciso desabafar agora",
+    audio: "Me manda um áudio longo"
+  };
+  let diasRuins = [];
+  let diaRuimSinalSel = "silencio";
+
+  async function carregarDiasRuins(c) {
+    if (!c) return;
+    const { data, error } = await sb.from("dias_ruins")
+      .select("*")
+      .eq("sala", c)
+      .eq("ativo", true)
+      .order("atualizado_em", { ascending: false })
+      .limit(4);
+    if (c !== codigo || error) return;
+    diasRuins = Array.isArray(data) ? data : [];
+    desenharDiaRuim();
+  }
+
+  function linhaDiaRuim(ev, row) {
+    if (!row || !row.id) return;
+    if (ev === "DELETE" || row.ativo === false) {
+      diasRuins = diasRuins.filter(x => x.id !== row.id);
+    } else {
+      diasRuins = [row, ...diasRuins.filter(x => x.id !== row.id)];
+    }
+    desenharDiaRuim();
+  }
+
+  function desenharDiaRuim() {
+    const box = $("casaDiaRuim");
+    if (!box) return;
+    const ativos = diasRuins.filter(x => x.ativo);
+    const meuAtivo = ativos.find(x => x.jogador === eu) || null;
+    const outroAtivo = ativos.find(x => x.jogador !== eu) || null;
+
+    if ($("abrirDiaRuimTxt")) {
+      $("abrirDiaRuimTxt").textContent = meuAtivo ? "Dia difícil (ativo)" : "Dia difícil";
+    }
+    if ($("abrirDiaRuim")) {
+      $("abrirDiaRuim").classList.toggle("ativo", !!meuAtivo);
+    }
+
+    const alvo = outroAtivo || meuAtivo;
+    if (!estado || !estado.fixa || !alvo) {
+      box.hidden = true;
+      box.textContent = "";
+      return;
+    }
+
+    box.hidden = false;
+    box.textContent = "";
+    const ehOutro = alvo.jogador !== eu;
+    const nomeAlvo = nomeDe(alvo.jogador) || "Parceiro";
+
+    const topo = el("div", "dia-ruim-topo");
+    topo.append(
+      avatarEl(alvo.jogador, "mini"),
+      el("span", "dia-ruim-rotulo", ehOutro ? `${nomeAlvo} sinalizou um dia difícil` : "Seu sinal de dia difícil está ativo")
+    );
+    box.appendChild(topo);
+
+    box.appendChild(el("p", "dia-ruim-sinal", SINAIS_DIA_RUIM[alvo.sinal] || "Precisando de cuidado hoje"));
+    if (alvo.nota) {
+      box.appendChild(el("p", "dia-ruim-nota", `“${alvo.nota}”`));
+    }
+    if (alvo.resposta) {
+      const quemResp = ehOutro ? "Você respondeu" : `${nomeDe(1 - eu) || "Parceiro"} respondeu`;
+      box.appendChild(el("p", "dia-ruim-resp", `${quemResp}: ${alvo.resposta}`));
+    }
+
+    const acoes = el("div", "dia-ruim-acoes");
+    if (ehOutro) {
+      ["Estou aqui com você", "Te ligando agora"].forEach(txt => {
+        const b = el("button", alvo.resposta === txt ? "primary" : "secondary", txt);
+        b.type = "button";
+        b.addEventListener("click", () => responderDiaRuim(alvo, txt));
+        acoes.appendChild(b);
+      });
+    } else {
+      const bEnc = el("button", "secondary", "Estou melhor");
+      bEnc.type = "button";
+      bEnc.addEventListener("click", () => encerrarDiaRuim(alvo));
+      acoes.appendChild(bEnc);
+    }
+    box.appendChild(acoes);
+  }
+
+  function abrirModalDiaRuim() {
+    if (!estado || !estado.fixa || !$("dlgDiaRuim")) return;
+    diaRuimSinalSel = "silencio";
+    if ($("diaRuimNota")) $("diaRuimNota").value = "";
+    erro("erroDiaRuim", "");
+    document.querySelectorAll("#diaRuimOpcoes .dia-ruim-op").forEach(b => {
+      b.setAttribute("aria-pressed", String(b.dataset.sinal === diaRuimSinalSel));
+    });
+    $("dlgDiaRuim").showModal();
+  }
+
+  async function ativarDiaRuim(ev) {
+    ev.preventDefault();
+    if (!codigo || !estado || !estado.fixa) return;
+    const nota = ($("diaRuimNota") ? $("diaRuimNota").value : "").trim().slice(0, 140) || null;
+    if ($("enviarDiaRuim")) $("enviarDiaRuim").disabled = true;
+    await sb.from("dias_ruins").update({ ativo: false, atualizado_em: new Date().toISOString() }).eq("sala", codigo).eq("jogador", eu).eq("ativo", true);
+    const { data, error } = await sb.from("dias_ruins")
+      .insert({ sala: codigo, jogador: eu, sinal: diaRuimSinalSel, nota, ativo: true })
+      .select("*")
+      .single();
+    if ($("enviarDiaRuim")) $("enviarDiaRuim").disabled = false;
+    if (error || !data) return erro("erroDiaRuim", "Não consegui avisar agora. Confira a internet.");
+    if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+    linhaDiaRuim("INSERT", data);
+    dispararPush("carinho", `${nomeDe(eu)} sinalizou um dia difícil`, SINAIS_DIA_RUIM[diaRuimSinalSel] + (nota ? ` · ${nota}` : ""));
+    if ($("dlgDiaRuim") && $("dlgDiaRuim").open) $("dlgDiaRuim").close();
+  }
+
+  async function responderDiaRuim(row, texto) {
+    if (!row || !row.id) return;
+    const atualizado_em = new Date().toISOString();
+    const { data, error } = await sb.from("dias_ruins")
+      .update({ resposta: texto, atualizado_em })
+      .eq("id", row.id)
+      .select("*")
+      .single();
+    if (error) return erro("erroJogo", "Não consegui enviar a resposta.");
+    if (window.LPSensorial) window.LPSensorial.vibrar("sucesso");
+    linhaDiaRuim("UPDATE", data || { ...row, resposta: texto, atualizado_em });
+    dispararPush("carinho", `${nomeDe(eu)} respondeu ao seu sinal`, texto);
+  }
+
+  async function encerrarDiaRuim(row) {
+    if (!row || !row.id) return;
+    const atualizado_em = new Date().toISOString();
+    const { error } = await sb.from("dias_ruins")
+      .update({ ativo: false, atualizado_em })
+      .eq("id", row.id);
+    if (error) return erro("erroJogo", "Não consegui atualizar agora.");
+    linhaDiaRuim("UPDATE", { ...row, ativo: false, atualizado_em });
+  }
+
+  manualMudouFns.push(desenharDiaRuim);
+  if ($("abrirDiaRuim")) $("abrirDiaRuim").addEventListener("click", abrirModalDiaRuim);
+  if ($("fecharDiaRuim")) $("fecharDiaRuim").addEventListener("click", () => $("dlgDiaRuim").close());
+  if ($("cancelarDiaRuim")) $("cancelarDiaRuim").addEventListener("click", () => $("dlgDiaRuim").close());
+  if ($("formDiaRuim")) $("formDiaRuim").addEventListener("submit", ativarDiaRuim);
+  document.querySelectorAll("#diaRuimOpcoes .dia-ruim-op").forEach(b => {
+    b.addEventListener("click", () => {
+      diaRuimSinalSel = b.dataset.sinal || "silencio";
+      document.querySelectorAll("#diaRuimOpcoes .dia-ruim-op").forEach(x => {
+        x.setAttribute("aria-pressed", String(x === b));
+      });
+      if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+    });
+  });
 
   // ---------- v9: companhia silenciosa (pelo broadcast da sala; não grava nada além do tempo) ----------
   let emCompanhia = false, compOutro = { ativo: false, visto: 0, saiu: false }, compJuntoDesde = null, compUltimoToque = 0;

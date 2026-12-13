@@ -223,6 +223,7 @@
               <p class="cumprir-titulo"><svg class="icone icone-18" aria-hidden="true"><use href="icones.svg#frame"/></svg> Uma cápsula de espelho abre hoje</p>
               <button class="primary" type="button" data-abre="vCapsulas">Abrir</button>
             </div>
+            <div class="casa-bloco dia-ruim-card" id="casaDiaRuim" hidden role="status"></div>
             <div class="casa-bloco recado calmo" id="casaRecado" hidden role="status">
               <p class="cumprir-titulo" id="recadoTitulo"></p>
               <p class="recado-texto" id="recadoTexto"></p>
@@ -245,6 +246,7 @@
             <button type="button" class="para-atalho" id="atalhoMaos"><span class="lista-ic"><svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#heart-handshake"/></svg></span><span>Mãos juntas</span></button>
             <button type="button" class="para-atalho" id="atalhoHumor"><span class="lista-ic"><svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#smile"/></svg></span><span>Meu humor</span></button>
           </div>
+          <button type="button" class="secondary dia-ruim-atalho" id="abrirDiaRuim"><svg class="icone icone-16" aria-hidden="true"><use href="icones.svg#hand-heart"/></svg> <span id="abrirDiaRuimTxt">Dia difícil</span></button>
         </section>
 
         <section class="inicio-secao" id="blocoJogar">
@@ -1884,6 +1886,30 @@
     <span class="carinho-emoji" id="carinhoEmoji" aria-hidden="true"></span>
     <p id="carinhoTexto"></p>
   </div>
+
+  <dialog class="dia-ruim-dlg" id="dlgDiaRuim" aria-labelledby="dlgDiaRuimTitulo">
+    <form id="formDiaRuim" method="dialog">
+      <div class="folha-topo">
+        <h2 id="dlgDiaRuimTitulo">Dia difícil</h2>
+        <button class="folha-fechar" id="fecharDiaRuim" type="button" aria-label="Fechar"><svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#x"/></svg></button>
+      </div>
+      <p class="extras-sub">Escolha um sinal claro para avisar sem precisar explicar muito.</p>
+      <div class="dia-ruim-opcoes" id="diaRuimOpcoes" role="radiogroup" aria-label="Sinal de cuidado">
+        <button type="button" class="dia-ruim-op" data-sinal="silencio" aria-pressed="true">Quero só companhia silenciosa</button>
+        <button type="button" class="dia-ruim-op" data-sinal="distrair" aria-pressed="false">Me distrai com algo leve</button>
+        <button type="button" class="dia-ruim-op" data-sinal="desabafar" aria-pressed="false">Preciso desabafar agora</button>
+        <button type="button" class="dia-ruim-op" data-sinal="audio" aria-pressed="false">Me manda um áudio longo</button>
+      </div>
+      <label class="field">O que ajuda hoje?
+        <input type="text" id="diaRuimNota" maxlength="140" autocomplete="off" placeholder="Opcional — uma frase curta">
+      </label>
+      <p class="erro" id="erroDiaRuim" role="alert"></p>
+      <div class="row">
+        <button class="secondary" id="cancelarDiaRuim" type="button">Agora não</button>
+        <button class="primary" id="enviarDiaRuim" type="submit">Avisar com carinho</button>
+      </div>
+    </form>
+  </dialog>
 
   <div class="bio-trava" id="bioTrava" hidden role="dialog" aria-modal="true" aria-label="App bloqueado">
     <div class="bio-trava-card">
