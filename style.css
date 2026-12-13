@@ -1969,5 +1969,10 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .lacre-acoes{display:flex; justify-content:center}
 .cap-lacrada{display:flex; flex-direction:column; gap:var(--esp-2); padding:12px; border-radius:var(--r-b); border:1px dashed var(--acc); background:var(--acc-soft); margin-top:6px}
 .cap-lacrada-btn{display:inline-flex; align-items:center; justify-content:center; gap:8px}
+.bio-trava{position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:24px; background:var(--bg)}
+.bio-trava[hidden]{display:none}
+.bio-trava-card{width:min(340px, 100%); display:flex; flex-direction:column; align-items:center; text-align:center; gap:var(--esp-3); padding:24px 20px; border-radius:var(--r-c); border:1px solid var(--line); background:var(--s1)}
+.bio-trava-card h2{margin:0; font-family:var(--serif); font-size:var(--t-h2); color:var(--ink)}
+.bio-trava-ic{width:48px; height:48px; border-radius:var(--r-full); display:inline-flex; align-items:center; justify-content:center; background:var(--acc-soft); color:var(--acc)}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}.lacre-selo,.lacre-progresso,.lacre-dica{transition:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}

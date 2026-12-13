@@ -873,6 +873,18 @@
             </div>
           </div>
         </section>
+        <section class="perfil-bloco" id="perfilBiometria" aria-labelledby="perfilBiometriaTitulo" hidden>
+          <h3 class="casa-h3" id="perfilBiometriaTitulo">Privacidade no app</h3>
+          <div class="perfil-sens-lista">
+            <div class="perfil-sens-item">
+              <div class="perfil-sens-txt">
+                <strong>Trava por biometria</strong>
+                <span class="config-dica">Pede digital, rosto ou PIN do aparelho ao abrir o app.</span>
+              </div>
+              <button type="button" class="tema-btn" id="btnPrefBiometria" aria-pressed="false">Desligada</button>
+            </div>
+          </div>
+        </section>
         <section class="perfil-bloco" id="meuManual" aria-labelledby="meuManualTitulo">
           <h3 class="casa-h3" id="meuManualTitulo">Meu Manual <span class="manual-salvo" id="manualSalvo" aria-live="polite"></span></h3>
           <p class="config-dica">O Manual fica visível para os dois e, como todo o resto, pode ser lido por quem tiver o código da sala. Não coloque dados de saúde.</p>
@@ -1869,6 +1881,15 @@
   <div class="carinho-anim" id="carinhoAnim" hidden aria-live="polite">
     <span class="carinho-emoji" id="carinhoEmoji" aria-hidden="true"></span>
     <p id="carinhoTexto"></p>
+  </div>
+
+  <div class="bio-trava" id="bioTrava" hidden role="dialog" aria-modal="true" aria-label="App bloqueado">
+    <div class="bio-trava-card">
+      <span class="bio-trava-ic"><svg class="icone icone-24" aria-hidden="true"><use href="icones.svg#lock"/></svg></span>
+      <h2>Longe &amp; Perto bloqueado</h2>
+      <p class="extras-sub">Use sua digital, rosto ou PIN do aparelho para continuar.</p>
+      <button class="primary" id="bioDesbloquear" type="button">Desbloquear</button>
+    </div>
   </div>
 
   <div class="env-abrindo" id="envAbrindo" hidden role="dialog" aria-label="Envelope aberto">

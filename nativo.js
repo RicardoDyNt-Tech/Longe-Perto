@@ -13,6 +13,11 @@
 
   // ---------- botão voltar: fecha o que estiver aberto antes de sair ----------
   function voltar() {
+    if ($("bioTrava") && !$("bioTrava").hidden) {
+      const App = plugin("App");
+      if (App) App.minimizeApp();
+      return;
+    }
     const dialogos = [...document.querySelectorAll("dialog[open]")];
     if (dialogos.length) { dialogos[dialogos.length - 1].close(); return; }
     // telas por cima de tudo
@@ -91,8 +96,74 @@
   let saiuEm = 0;
   function estadoDoApp(s) {
     if (!s.isActive) { saiuEm = Date.now(); return; }
-    if (saiuEm && Date.now() - saiuEm > 30 * 60000) location.reload();
+    const foraMs = saiuEm ? Date.now() - saiuEm : 0;
     saiuEm = 0;
+    if (foraMs > 30 * 60000) { location.reload(); return; }
+    if (foraMs > 5000 && biometriaAtiva()) exigirBiometria();
+  }
+
+  // ---------- trava opcional por biometria (Android) ----------
+  const CHAVE_BIO = "lp-app-biometria";
+  let bioAutenticando = false;
+  function biometriaAtiva() {
+    try { return localStorage.getItem(CHAVE_BIO) === "1"; } catch { return false; }
+  }
+  function atualizarBotaoBiometria() {
+    const btn = $("btnPrefBiometria");
+    if (!btn) return;
+    const on = biometriaAtiva();
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.textContent = on ? "Ligada" : "Desligada";
+  }
+  async function exigirBiometria() {
+    const Bio = plugin("LongePertoBiometria");
+    const ov = $("bioTrava");
+    if (!Bio || typeof Bio.autenticar !== "function" || !ov || bioAutenticando) return;
+    bioAutenticando = true;
+    ov.hidden = false;
+    try {
+      const res = await Bio.autenticar({
+        titulo: "Longe & Perto",
+        subtitulo: "Confirme sua identidade para abrir"
+      });
+      if (res && res.ok) ov.hidden = true;
+    } catch {}
+    bioAutenticando = false;
+  }
+  async function iniciarBiometria() {
+    const Bio = plugin("LongePertoBiometria");
+    const bloco = $("perfilBiometria");
+    const btn = $("btnPrefBiometria");
+    const btnDesbloq = $("bioDesbloquear");
+    if (!Bio || typeof Bio.disponivel !== "function") return;
+    let disp = false;
+    try {
+      const r = await Bio.disponivel();
+      disp = !!(r && r.disponivel);
+    } catch {}
+    if (!disp) return;
+    if (bloco) bloco.hidden = false;
+    atualizarBotaoBiometria();
+    if (btnDesbloq) btnDesbloq.addEventListener("click", () => exigirBiometria());
+    if (btn) {
+      btn.addEventListener("click", async () => {
+        const atual = biometriaAtiva();
+        if (!atual) {
+          try {
+            const res = await Bio.autenticar({
+              titulo: "Ativar trava por biometria",
+              subtitulo: "Confirme para proteger a abertura do app"
+            });
+            if (!res || !res.ok) return;
+            localStorage.setItem(CHAVE_BIO, "1");
+          } catch { return; }
+        } else {
+          try { localStorage.setItem(CHAVE_BIO, "0"); } catch {}
+        }
+        atualizarBotaoBiometria();
+      });
+    }
+    if (biometriaAtiva()) exigirBiometria();
   }
 
   // ---------- widget da tela inicial (Android) ----------
@@ -118,6 +189,7 @@
     }
     boasVindas();
     ajustarBarra();
+    iniciarBiometria();
     if (ultimoWidget) enviarWidget(ultimoWidget);
     new MutationObserver(ajustarBarra).observe(document.body, { attributes: true, attributeFilter: ["data-modo", "class", "style"] });
     if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { estiloAtual = null; ajustarBarra(); });
