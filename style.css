@@ -2029,5 +2029,8 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .jogos-tempo-box{display:flex; flex-direction:column; gap:var(--esp-2)}
 .jogos-tempo-chips{display:flex; flex-wrap:wrap; gap:6px}
 .jogos-tempo-btn{width:auto; flex:1 1 auto; min-width:56px; min-height:34px; padding:4px 10px; font-size:var(--t-rotulo); white-space:nowrap}
+.jogos-codigo-guia-faixa{margin:0; padding:8px 10px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); font-size:var(--t-rotulo); line-height:1.4; color:var(--ink)}
+.jogos-codigo-dot.neutra{border-color:var(--line); background:var(--s1)}
+.jogos-pista-enviar{white-space:nowrap; padding-inline:12px}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}.lacre-selo,.lacre-progresso,.lacre-dica{transition:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}
