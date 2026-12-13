@@ -2012,5 +2012,19 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .dia-ruim-op{width:100%; text-align:left; padding:11px 14px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); color:var(--ink); font-size:var(--t-sec)}
 .dia-ruim-op[aria-pressed="true"]{border-color:var(--acc); background:var(--acc-soft); color:var(--acc); font-weight:500}
 .card.carta-especial{border-color:var(--acc)}
+.jogos-topo-dir{display:flex; align-items:center; gap:8px; min-width:0; justify-content:flex-end}
+.jogos-ajuda-btn{width:34px; height:34px; min-height:34px; padding:0; border-radius:var(--r-full); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0}
+.jogos-ajuda-dlg{width:min(380px, calc(100vw - 24px)); max-height:84dvh; display:flex; flex-direction:column; gap:var(--esp-3)}
+.jogos-ajuda-dlg:not([open]){display:none}
+.jogos-ajuda-corpo{display:flex; flex-direction:column; gap:var(--esp-3); overflow-y:auto; padding-right:2px}
+.jogos-ajuda-secao{display:flex; flex-direction:column; gap:6px}
+.jogos-ajuda-txt{margin:0; font-size:var(--t-sec); line-height:1.45; color:var(--ink)}
+.jogos-ajuda-passos{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px; font-size:var(--t-sec); line-height:1.45; color:var(--ink)}
+.jogos-ajuda-barras{display:flex; flex-direction:column; gap:8px}
+.jogos-ajuda-barra-card{padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); display:flex; flex-direction:column; gap:4px}
+.jogos-ajuda-barra-card strong{font-size:var(--t-sec); color:var(--acc)}
+.jogos-ajuda-dica{padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--acc); background:var(--acc-soft)}
+.jogos-exp-topo-linha{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap}
+.jogos-exp-entender{display:inline-flex; align-items:center; gap:5px; font-size:var(--t-rotulo); padding:2px 0; min-height:28px}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}.lacre-selo,.lacre-progresso,.lacre-dica{transition:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}

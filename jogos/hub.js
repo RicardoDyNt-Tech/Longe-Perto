@@ -325,12 +325,26 @@
     btnVoltar.addEventListener("click", () => sairPartida());
 
     const titulo = el("h2", "jogos-topo-titulo", jogo.titulo);
+    const btnAjuda = el("button", "secondary jogos-ajuda-btn");
+    btnAjuda.type = "button";
+    btnAjuda.setAttribute("aria-label", "Como jogar");
+    btnAjuda.title = "Como jogar";
+    if (typeof cfg.icone === "function") {
+      btnAjuda.appendChild(cfg.icone("help-circle", 18));
+    } else {
+      btnAjuda.textContent = "?";
+    }
+    btnAjuda.addEventListener("click", () => abrirAjuda(jogo.id, jogo.titulo));
+
+    const topoDir = el("div", "jogos-topo-dir");
+    topoDir.append(titulo, btnAjuda);
+
     const meta = el("div", "jogos-topo-meta");
     const presenca = el("span", "jogos-presenca");
     const placar = el("span", "jogos-placar");
     meta.append(presenca, placar);
 
-    topo.append(btnVoltar, titulo, meta);
+    topo.append(btnVoltar, topoDir, meta);
 
     const timerWrap = el("div", "jogos-timer");
     timerWrap.hidden = true;
@@ -354,6 +368,85 @@
     return corpo;
   }
 
+  function abrirAjuda(jogoId, tituloFallback) {
+    const id = jogoId || (jogoAtual && jogoAtual.id);
+    if (!id) return;
+    const banco = window.JOGOS_AJUDA || {};
+    const info = banco[id];
+    const cat = Array.isArray(window.JOGOS_CATALOGO) ? window.JOGOS_CATALOGO.find(j => j.id === id) : null;
+    const tituloJogo = (cat && cat.titulo) || tituloFallback || "Como jogar";
+
+    let dlg = document.getElementById("dlgJogoAjuda");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "dlgJogoAjuda";
+      dlg.className = "jogos-ajuda-dlg";
+      dlg.setAttribute("aria-labelledby", "jogoAjudaTitulo");
+      document.body.appendChild(dlg);
+    }
+
+    dlg.textContent = "";
+    const topo = el("div", "folha-topo");
+    const h2 = el("h2", "", tituloJogo);
+    h2.id = "jogoAjudaTitulo";
+    const bX = el("button", "folha-fechar");
+    bX.type = "button";
+    bX.setAttribute("aria-label", "Fechar ajuda");
+    if (typeof cfg.icone === "function") bX.appendChild(cfg.icone("x", 20));
+    else bX.textContent = "Fechar";
+    bX.addEventListener("click", () => dlg.close());
+    topo.append(h2, bX);
+    dlg.appendChild(topo);
+
+    const corpo = el("div", "jogos-ajuda-corpo");
+    if (info) {
+      const bObj = el("div", "jogos-ajuda-secao");
+      bObj.appendChild(el("p", "jogos-rodada-lbl", "Objetivo"));
+      bObj.appendChild(el("p", "jogos-ajuda-txt", info.objetivo));
+      corpo.appendChild(bObj);
+
+      if (Array.isArray(info.comoJogar) && info.comoJogar.length) {
+        const bComo = el("div", "jogos-ajuda-secao");
+        bComo.appendChild(el("p", "jogos-rodada-lbl", "Como jogar"));
+        const ol = el("ol", "jogos-ajuda-passos");
+        info.comoJogar.forEach(p => ol.appendChild(el("li", "", p)));
+        bComo.appendChild(ol);
+        corpo.appendChild(bComo);
+      }
+
+      if (Array.isArray(info.barras) && info.barras.length) {
+        const bBar = el("div", "jogos-ajuda-secao");
+        bBar.appendChild(el("p", "jogos-rodada-lbl", "As 3 barras da viagem"));
+        const ul = el("div", "jogos-ajuda-barras");
+        info.barras.forEach(item => {
+          const cardB = el("div", "jogos-ajuda-barra-card");
+          cardB.appendChild(el("strong", "", item.nome));
+          cardB.appendChild(el("p", "jogos-ajuda-txt", item.texto));
+          ul.appendChild(cardB);
+        });
+        bBar.appendChild(ul);
+        corpo.appendChild(bBar);
+      }
+
+      if (info.dica) {
+        const bDica = el("div", "jogos-ajuda-dica");
+        bDica.appendChild(el("p", "jogos-ajuda-txt", info.dica));
+        corpo.appendChild(bDica);
+      }
+    } else {
+      corpo.appendChild(el("p", "jogos-ajuda-txt", (cat && cat.descricao) || "Siga as instruções da tela em cada rodada."));
+    }
+    dlg.appendChild(corpo);
+
+    const bOk = el("button", "primary", "Entendi");
+    bOk.type = "button";
+    bOk.addEventListener("click", () => dlg.close());
+    dlg.appendChild(bOk);
+
+    if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+    if (!dlg.open) dlg.showModal();
+  }
+
   function criarContextoJogo() {
     return {
       get partida() { return partidaAtual; },
@@ -366,6 +459,7 @@
       lerMeuSegredo,
       statusSegredos,
       revelarRodada,
+      abrirAjuda: () => abrirAjuda(jogoAtual && jogoAtual.id, jogoAtual && jogoAtual.titulo),
       sair: sairPartida,
       aviso: notificar
     };
@@ -487,6 +581,7 @@
       return modulos.get(jogoId) || null;
     },
     abrirPartida,
+    abrirAjuda,
     salvarEstado,
     sairPartida,
     enviarSegredo,
