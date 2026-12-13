@@ -1717,7 +1717,7 @@
     posicoes = []; marcasPos = []; carregarPosicoes(c);
     vistos = [null, null]; ultimoVistoGravado = 0; carregarVistos(c);
     nossas = []; if (fixa) carregarNossas(c);
-    manuais = [{}, {}]; avatarFotos = [null, null]; avatarModoAba = null; clearTimeout(timerManual); timerManual = null; $("manualForm").textContent = ""; statusManual("");
+    manuais = [{}, {}]; avatarFotos = [null, null]; avatarIlustracoes = [null, null]; avatarModoAba = null; clearTimeout(timerManual); timerManual = null; $("manualForm").textContent = ""; statusManual("");
     if (fixa) carregarManuais(c);
     modelos = []; dengoSel = []; dengoRespondendo = null; $("dengoMeu").hidden = true;
     if (fixa) carregarModelos(c);
@@ -2374,9 +2374,11 @@
   // ---------- v7: Manual de mim (um por pessoa, tabela manuais) ----------
   let manuais = [{}, {}];            // campos de cada jogador
   let avatarFotos = [null, null];    // foto do avatar (data URL) de cada jogador
-  let avatarModoAba = null;          // "inicial" | "foto"
+  let avatarIlustracoes = [null, null]; // id de ilustração SVG (window.LPAvatares) de cada jogador
+  let avatarModoAba = null;          // "inicial" | "ilustrado" | "foto"
   let timerManual = null, salvandoManual = 0;
   const validarFotoAvatar = v => (typeof v === "string" && /^data:image\/(webp|jpeg|png);base64,/i.test(v) && v.length <= 60000) ? v : null;
+  const validarIlustracaoAvatar = v => (typeof v === "string" && window.LPAvatares && window.LPAvatares.obter(v)) ? v : null;
   const LINGUAGENS = { palavras: "Palavras de afirmação", tempo: "Tempo de qualidade", presentes: "Presentes", servico: "Atos de serviço", toque: "Toque físico" };
   const TAMANHOS = [["camiseta", "Camiseta"], ["calca", "Calça"], ["calcado", "Calçado"], ["anel", "Anel"]];
   // [campo, rótulo, limite, tipo, dica]
@@ -2417,9 +2419,9 @@
     return out;
   }
   async function carregarManuais(c) {
-    let { data, error } = await sb.from("manuais").select("jogador, campos, avatar_foto").eq("sala", c);
+    let { data, error } = await sb.from("manuais").select("jogador, campos, avatar_foto, avatar_ilustracao").eq("sala", c);
     if (error) {
-      const fb = await sb.from("manuais").select("jogador, campos").eq("sala", c);
+      const fb = await sb.from("manuais").select("jogador, campos, avatar_foto").eq("sala", c);
       data = fb.data; error = fb.error;
     }
     if (c !== codigo || error || !data) return;
@@ -2427,6 +2429,7 @@
       if (r.jogador === 0 || r.jogador === 1) {
         manuais[r.jogador] = limparManual(r.campos);
         if ("avatar_foto" in r) avatarFotos[r.jogador] = validarFotoAvatar(r.avatar_foto);
+        if ("avatar_ilustracao" in r) avatarIlustracoes[r.jogador] = validarIlustracaoAvatar(r.avatar_ilustracao);
       }
     });
     manualMudou(true);
@@ -2434,6 +2437,7 @@
   function receberManual(r) {
     if (!r || (r.jogador !== 0 && r.jogador !== 1) || r.sala !== codigo) return;
     if ("avatar_foto" in r) avatarFotos[r.jogador] = validarFotoAvatar(r.avatar_foto);
+    if ("avatar_ilustracao" in r) avatarIlustracoes[r.jogador] = validarIlustracaoAvatar(r.avatar_ilustracao);
     // o meu, enquanto estou editando, fica como está neste aparelho
     if (r.jogador === eu && (timerManual || salvandoManual)) { manualMudou(false); return; }
     manuais[r.jogador] = limparManual(r.campos);
@@ -2467,6 +2471,7 @@
       jogador: eu,
       campos: limparManual(manuais[eu]),
       avatar_foto: avatarFotos[eu] || null,
+      avatar_ilustracao: avatarIlustracoes[eu] || null,
       atualizado_em: new Date().toISOString()
     }, { onConflict: "sala,jogador" });
     salvandoManual--;
@@ -2485,6 +2490,27 @@
       jogador: eu,
       campos: limparManual(manuais[eu]),
       avatar_foto: avatarFotos[eu],
+      avatar_ilustracao: avatarIlustracoes[eu] || null,
+      atualizado_em: new Date().toISOString()
+    }, { onConflict: "sala,jogador" });
+    salvandoManual--;
+    if (c !== codigo) return;
+    statusManual(error ? "Não consegui salvar. Confira a internet." : "Salvo");
+  }
+  async function salvarIlustracaoAvatar(novaIlustracao, limparFoto) {
+    if (!codigo || (eu !== 0 && eu !== 1)) return;
+    avatarIlustracoes[eu] = validarIlustracaoAvatar(novaIlustracao);
+    if (limparFoto) avatarFotos[eu] = null;
+    manualMudou(false);
+    salvandoManual++;
+    statusManual("Salvando…");
+    const c = codigo;
+    const { error } = await sb.from("manuais").upsert({
+      sala: c,
+      jogador: eu,
+      campos: limparManual(manuais[eu]),
+      avatar_foto: avatarFotos[eu] || null,
+      avatar_ilustracao: avatarIlustracoes[eu],
       atualizado_em: new Date().toISOString()
     }, { onConflict: "sala,jogador" });
     salvandoManual--;
@@ -2503,16 +2529,17 @@
     desenharManualOutro();
   }
   function desenharEscolhaAvatar() {
-    const a = avatarDe(eu), c = $("corGrade");
+    const a = avatarDe(eu), c = $("corGrade"), gIlus = $("avatarIlusGrade");
     if ($("emojiGrade")) $("emojiGrade").hidden = true;
-    if (!avatarModoAba) avatarModoAba = a.foto ? "foto" : "inicial";
+    if (!avatarModoAba) avatarModoAba = a.foto ? "foto" : (a.ilustracao ? "ilustrado" : "inicial");
     const emAjuste = $("avatarAjustePainel") && !$("avatarAjustePainel").hidden;
     if ($("avatarModoSeg")) {
       $("avatarModoSeg").querySelectorAll("[data-avatar-modo]").forEach(b => {
         b.setAttribute("aria-pressed", b.dataset.avatarModo === avatarModoAba ? "true" : "false");
       });
     }
-    c.hidden = avatarModoAba !== "inicial" || emAjuste;
+    c.hidden = (avatarModoAba !== "inicial" && avatarModoAba !== "ilustrado") || emAjuste;
+    if (gIlus) gIlus.hidden = avatarModoAba !== "ilustrado" || emAjuste;
     if ($("avatarFotoPainel")) $("avatarFotoPainel").hidden = avatarModoAba !== "foto" || emAjuste;
     if ($("avatarFotoPrevia")) {
       $("avatarFotoPrevia").textContent = "";
@@ -2523,9 +2550,32 @@
     PALETA_AVATAR.forEach(cor => {
       const b = el("button", "cor-op"); b.type = "button"; b.style.background = cor;
       b.setAttribute("aria-label", "Cor " + cor); b.setAttribute("aria-pressed", String(a.cor === cor));
-      b.addEventListener("click", () => { mudarManual(m => { m.avatarCor = cor; }); manualMudou(false); });
+      b.addEventListener("click", () => {
+        if (avatarModoAba === "inicial" && (avatarFotos[eu] || avatarIlustracoes[eu])) {
+          avatarFotos[eu] = null;
+          avatarIlustracoes[eu] = null;
+        }
+        mudarManual(m => { m.avatarCor = cor; });
+        manualMudou(false);
+      });
       c.appendChild(b);
     });
+    if (gIlus && window.LPAvatares) {
+      gIlus.textContent = "";
+      window.LPAvatares.LISTA.forEach(item => {
+        const b = el("button", "avatar-ilus-op");
+        b.type = "button";
+        b.setAttribute("aria-label", item.nome);
+        b.setAttribute("aria-pressed", String(a.ilustracao === item.id && !a.foto));
+        const svg = window.LPAvatares.criarSvg(item.id, "avatar-svg");
+        if (svg) b.appendChild(svg);
+        b.addEventListener("click", () => {
+          if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+          salvarIlustracaoAvatar(item.id, true);
+        });
+        gIlus.appendChild(b);
+      });
+    }
   }
 
   // Ajuste e recorte de foto do avatar (256x256 WebP/JPEG <= 60KB)
@@ -3629,7 +3679,8 @@
     const m = manuais[i] || {};
     return {
       cor: PALETA_AVATAR.includes(m.avatarCor) ? m.avatarCor : CORES_AVATAR[i],
-      foto: avatarFotos[i] || null
+      foto: avatarFotos[i] || null,
+      ilustracao: avatarIlustracoes[i] || null
     };
   }
   function iniciais(nome) {
@@ -3647,6 +3698,10 @@
       img.src = a.foto;
       img.addEventListener("error", () => { x.textContent = ini; });
       x.appendChild(img);
+    } else if (a.ilustracao && window.LPAvatares) {
+      const svg = window.LPAvatares.criarSvg(a.ilustracao, "avatar-svg");
+      if (svg) x.appendChild(svg);
+      else x.textContent = ini;
     } else {
       x.textContent = ini;
     }
