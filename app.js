@@ -7346,10 +7346,11 @@
 
   // ---------- câmera do WhatsApp (PiP) ----------
   const CAMERAS = ["direita", "esquerda", "nenhuma"];
-  let camera = CAMERAS.includes(lerLocal("lp-camera")) ? lerLocal("lp-camera") : "direita";
+  let camera = CAMERAS.includes(lerLocal("lp-camera")) ? lerLocal("lp-camera") : "nenhuma";
   function desenharAjustes() {
-    document.body.classList.toggle("cam-direita", camera === "direita" && !juntos());
-    document.body.classList.toggle("cam-esquerda", camera === "esquerda" && !juntos());
+    const emChamadaAtiva = !!(estado && estado.chamada);
+    document.body.classList.toggle("cam-direita", camera === "direita" && !juntos() && emChamadaAtiva);
+    document.body.classList.toggle("cam-esquerda", camera === "esquerda" && !juntos() && emChamadaAtiva);
     $("camera").closest("label").hidden = juntos();
     $("camera").value = camera;
     $("som").innerHTML = `<svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#${somLigado ? "volume-2" : "volume-x"}"/></svg><span>${somLigado ? "Som e vibração ligados" : "Som e vibração desligados"}</span>`;

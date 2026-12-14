@@ -336,15 +336,15 @@
     }
     btnAjuda.addEventListener("click", () => abrirAjuda(jogo.id, jogo.titulo));
 
-    const topoDir = el("div", "jogos-topo-dir");
-    topoDir.append(titulo, btnAjuda);
+    const topoLinha = el("div", "jogos-topo-linha");
+    topoLinha.append(btnVoltar, titulo, btnAjuda);
 
     const meta = el("div", "jogos-topo-meta");
     const presenca = el("span", "jogos-presenca");
     const placar = el("span", "jogos-placar");
     meta.append(presenca, placar);
 
-    topo.append(btnVoltar, topoDir, meta);
+    topo.append(topoLinha, meta);
 
     const timerWrap = el("div", "jogos-timer");
     timerWrap.hidden = true;
