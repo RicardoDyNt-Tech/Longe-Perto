@@ -1,10 +1,20 @@
 // Jogo: Tabu do casal — Longe & Perto
 (function () {
+  const TEMPOS_RODADA = [30, 45, 60, 90, 0];
   let raiz = null;
   let ctxJogo = null;
   let banco = null;
   let cartaSecreta = null;
   let cartaRodada = 0;
+
+  function tempoAtual(est) {
+    const v = est && typeof est.tempoRodada === "number" ? est.tempoRodada : 45;
+    return TEMPOS_RODADA.includes(v) ? v : 45;
+  }
+
+  function rotuloTempo(seg) {
+    return seg === 0 ? "Sem tempo" : `${seg}s`;
+  }
 
   function el(tag, cls, txt) {
     const n = document.createElement(tag);
@@ -48,15 +58,22 @@
 
     cartaSecreta = carta;
     cartaRodada = rodada;
+    const tempo = tempoAtual(est);
     await ctxJogo.salvarEstado({
       fase: "jogando",
       explicador,
+      tempoRodada: tempo,
       buzina: false,
       resultado: null,
       carta_revelada: null,
+      cronometro_fim: tempo > 0 ? est.cronometro_fim : 0,
       usadas: usadas.concat(item.id).slice(-40)
     });
-    await ctxJogo.iniciarCronometro(45, aoZerarTempo);
+    if (tempo > 0) {
+      await ctxJogo.iniciarCronometro(tempo, aoZerarTempo);
+    } else {
+      ctxJogo.pararCronometro();
+    }
   }
 
   async function encerrar(resultado, buzina) {
@@ -139,13 +156,38 @@
     card.appendChild(el("p", "jogos-rodada-lbl", `Rodada ${p.rodada || 1} · Quem explica: ${nomes[explicador]}`));
 
     if (fase === "inicio") {
+      const tempo = tempoAtual(est);
       if (souExplicador) {
-        card.appendChild(el("p", "jogos-sub", "Você tem 45 segundos para explicar a palavra sem usar nenhuma das 4 palavras proibidas."));
-        const btn = el("button", "primary", "Iniciar 45s");
+        const boxT = el("div", "jogos-tempo-box");
+        boxT.appendChild(el("p", "jogos-dur-prog", "Tempo por rodada"));
+        const chips = el("div", "jogos-tempo-chips");
+        TEMPOS_RODADA.forEach(seg => {
+          const ativo = tempo === seg;
+          const b = el("button", (ativo ? "primary" : "secondary") + " jogos-tempo-btn", rotuloTempo(seg));
+          b.type = "button";
+          b.setAttribute("aria-pressed", ativo ? "true" : "false");
+          b.addEventListener("click", () => {
+            if (window.LPSensorial) window.LPSensorial.vibrar("toque");
+            ctxJogo.salvarEstado({ tempoRodada: seg });
+          });
+          chips.appendChild(b);
+        });
+        boxT.appendChild(chips);
+        card.appendChild(boxT);
+
+        card.appendChild(el(
+          "p",
+          "jogos-sub",
+          tempo > 0
+            ? `Você tem ${tempo} segundos para explicar a palavra sem usar nenhuma das 4 palavras proibidas.`
+            : "Explique a palavra sem limite de tempo, fugindo das 4 palavras proibidas."
+        ));
+        const btn = el("button", "primary", tempo > 0 ? `Iniciar ${tempo}s` : "Iniciar sem tempo");
         btn.type = "button";
         btn.addEventListener("click", sortearEIniciar);
         card.appendChild(btn);
       } else {
+        card.appendChild(el("span", "jogos-selo", `Tempo: ${rotuloTempo(tempo)}`));
         card.appendChild(el("p", "jogos-sub", `Aguardando ${nomes[explicador]} iniciar a rodada. Fique atento às palavras proibidas!`));
       }
       raiz.appendChild(card);
@@ -153,6 +195,9 @@
     }
 
     if (fase === "jogando") {
+      if (tempoAtual(est) === 0) {
+        card.appendChild(el("span", "jogos-selo", "Sem limite de tempo"));
+      }
       if (souExplicador) {
         const c = cartaSecreta || { palavra: "...", proibidas: [] };
         const box = el("div", "jogos-tabu-carta");

@@ -3761,7 +3761,7 @@
       $("casaPerguntaAgora").hidden = !temPerg;
       if (temPerg && $("pdPerguntaResumo")) $("pdPerguntaResumo").textContent = $("pdPergunta").textContent;
     }
-    const prioridade = ["dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "casaPerguntaAgora"];
+    const prioridade = ["casaDiaRuim", "dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "casaPerguntaAgora"];
     let vencedor = null;
     for (const id of prioridade) {
       const elSlot = $(id);
@@ -3804,7 +3804,7 @@
       if ($("campanhaAbrir")) $("campanhaAbrir").click();
     });
     const obsAgora = new MutationObserver(() => atualizarCartaoAgora());
-    ["dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "pdForm"].forEach(id => {
+    ["casaDiaRuim", "dengoRecebido", "casaCuidado", "casaClausulas", "casaEspelho", "casaRecado", "pdForm"].forEach(id => {
       if ($(id)) obsAgora.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
     });
   })();
@@ -7346,10 +7346,11 @@
 
   // ---------- câmera do WhatsApp (PiP) ----------
   const CAMERAS = ["direita", "esquerda", "nenhuma"];
-  let camera = CAMERAS.includes(lerLocal("lp-camera")) ? lerLocal("lp-camera") : "direita";
+  let camera = CAMERAS.includes(lerLocal("lp-camera")) ? lerLocal("lp-camera") : "nenhuma";
   function desenharAjustes() {
-    document.body.classList.toggle("cam-direita", camera === "direita" && !juntos());
-    document.body.classList.toggle("cam-esquerda", camera === "esquerda" && !juntos());
+    const emChamadaAtiva = !!(estado && estado.chamada);
+    document.body.classList.toggle("cam-direita", camera === "direita" && !juntos() && emChamadaAtiva);
+    document.body.classList.toggle("cam-esquerda", camera === "esquerda" && !juntos() && emChamadaAtiva);
     $("camera").closest("label").hidden = juntos();
     $("camera").value = camera;
     $("som").innerHTML = `<svg class="icone icone-20" aria-hidden="true"><use href="icones.svg#${somLigado ? "volume-2" : "volume-x"}"/></svg><span>${somLigado ? "Som e vibração ligados" : "Som e vibração desligados"}</span>`;
@@ -8744,6 +8745,7 @@
     if (!estado || !estado.fixa || !alvo) {
       box.hidden = true;
       box.textContent = "";
+      atualizarCartaoAgora();
       return;
     }
 
@@ -8783,6 +8785,7 @@
       acoes.appendChild(bEnc);
     }
     box.appendChild(acoes);
+    atualizarCartaoAgora();
   }
 
   function abrirModalDiaRuim() {

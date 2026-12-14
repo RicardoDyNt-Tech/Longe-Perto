@@ -1580,7 +1580,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 /* Foto no avatar */
 .avatar{overflow:hidden}
 .avatar-img{width:100%; height:100%; object-fit:cover; border-radius:var(--r-full); display:block}
-.avatar-modo-seg{display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:var(--r-b); background:var(--s1); overflow:hidden; margin:10px 0 12px}
+.avatar-modo-seg{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); border:1px solid var(--line); border-radius:var(--r-b); background:var(--s1); overflow:hidden; margin:10px 0 12px}
 .avatar-foto-painel{display:flex; flex-direction:column; align-items:center; gap:var(--esp-3); padding:var(--esp-2) 0}
 .avatar-foto-previa .avatar.grande{width:88px; height:88px; font-size:var(--t-h1)}
 .avatar-foto-dica{margin:0; text-align:center}
@@ -1619,9 +1619,10 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .jogos-selo-longe{border-color:var(--acc); background:var(--acc-soft); color:var(--ink)}
 .jogos-jogar-btn{min-height:36px; padding:6px 16px}
 .jogos-palco{display:flex; flex-direction:column; gap:var(--esp-3)}
-.jogos-topo{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--esp-2); padding:10px 14px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s1)}
-.jogos-topo-titulo{font-family:var(--f-serif); font-size:var(--t-h2); font-weight:500; margin:0; color:var(--ink)}
-.jogos-topo-meta{display:flex; align-items:center; flex-wrap:wrap; gap:var(--esp-2); font-size:var(--t-rotulo); color:var(--muted)}
+.jogos-topo{display:flex; flex-direction:column; gap:var(--esp-2); padding:10px 14px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s1)}
+.jogos-topo-linha{display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:var(--esp-2); width:100%}
+.jogos-topo-titulo{font-family:var(--f-serif); font-size:var(--t-h2); font-weight:500; margin:0; color:var(--ink); text-align:center; min-width:0; overflow-wrap:break-word}
+.jogos-topo-meta{display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:var(--esp-2); font-size:var(--t-rotulo); color:var(--muted)}
 .jogos-presenca{padding:2px 8px; border-radius:var(--r-full); border:1px solid var(--line); background:var(--s2)}
 .jogos-presenca.online{border-color:var(--ok); color:var(--ok)}
 .jogos-placar{font-variant-numeric:tabular-nums; font-weight:500; color:var(--ink)}
@@ -1992,6 +1993,7 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .inv-ativo-meta{font-size:var(--t-sec); color:var(--muted)}
 .inv-ativo-btn{width:100%}
 .avatar-svg{width:60%; height:60%; display:block}
+[data-tema="papel"] .avatar .avatar-svg{color:var(--on-acc)}
 .avatar-ilus-grade{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:10px}
 .avatar-ilus-grade[hidden]{display:none}
 .avatar-ilus-op{width:100%; aspect-ratio:1/1; min-height:48px; padding:0; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); color:var(--ink); display:inline-flex; align-items:center; justify-content:center}
@@ -2012,5 +2014,25 @@ body.cam-direita .sala-topo .contador-mini, body.cam-esquerda .sala-topo .contad
 .dia-ruim-op{width:100%; text-align:left; padding:11px 14px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); color:var(--ink); font-size:var(--t-sec)}
 .dia-ruim-op[aria-pressed="true"]{border-color:var(--acc); background:var(--acc-soft); color:var(--acc); font-weight:500}
 .card.carta-especial{border-color:var(--acc)}
+.jogos-topo-dir{display:flex; align-items:center; gap:8px; min-width:0; justify-content:flex-end}
+.jogos-ajuda-btn{width:34px; height:34px; min-height:34px; padding:0; border-radius:var(--r-full); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0}
+.jogos-ajuda-dlg{width:min(380px, calc(100vw - 24px)); max-height:84dvh; display:flex; flex-direction:column; gap:var(--esp-3)}
+.jogos-ajuda-dlg:not([open]){display:none}
+.jogos-ajuda-corpo{display:flex; flex-direction:column; gap:var(--esp-3); overflow-y:auto; padding-right:2px}
+.jogos-ajuda-secao{display:flex; flex-direction:column; gap:6px}
+.jogos-ajuda-txt{margin:0; font-size:var(--t-sec); line-height:1.45; color:var(--ink)}
+.jogos-ajuda-passos{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px; font-size:var(--t-sec); line-height:1.45; color:var(--ink)}
+.jogos-ajuda-barras{display:flex; flex-direction:column; gap:8px}
+.jogos-ajuda-barra-card{padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); display:flex; flex-direction:column; gap:4px}
+.jogos-ajuda-barra-card strong{font-size:var(--t-sec); color:var(--acc)}
+.jogos-ajuda-dica{padding:10px 12px; border-radius:var(--r-b); border:1px solid var(--acc); background:var(--acc-soft)}
+.jogos-exp-topo-linha{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap}
+.jogos-exp-entender{display:inline-flex; align-items:center; gap:5px; font-size:var(--t-rotulo); padding:2px 0; min-height:28px}
+.jogos-tempo-box{display:flex; flex-direction:column; gap:var(--esp-2)}
+.jogos-tempo-chips{display:flex; flex-wrap:wrap; gap:6px}
+.jogos-tempo-btn{width:auto; flex:1 1 auto; min-width:56px; min-height:34px; padding:4px 10px; font-size:var(--t-rotulo); white-space:nowrap}
+.jogos-codigo-guia-faixa{margin:0; padding:8px 10px; border-radius:var(--r-b); border:1px solid var(--line); background:var(--s2); font-size:var(--t-rotulo); line-height:1.4; color:var(--ink)}
+.jogos-codigo-dot.neutra{border-color:var(--line); background:var(--s1)}
+.jogos-pista-enviar{white-space:nowrap; padding-inline:12px}
 @media (prefers-reduced-motion:reduce){.maos-viva-fusao{animation:none}.lacre-selo,.lacre-progresso,.lacre-dica{transition:none}}
 @media (min-width:600px){.jogos-grid,.jogos-duelo-grid{grid-template-columns:repeat(2, 1fr)}}

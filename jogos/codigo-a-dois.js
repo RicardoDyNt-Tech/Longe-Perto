@@ -267,6 +267,13 @@
     card.appendChild(el("p", "jogos-rodada-lbl", `Guia: ${nomes[guia]} · Acertos: ${acertos}/${TOTAL_CASAL} · Turnos restantes: ${est.turnos_restantes ?? 0}`));
 
     if (fase === "jogando") {
+      card.appendChild(el(
+        "p",
+        "jogos-codigo-guia-faixa",
+        souGuia
+          ? "Dê 1 palavra que conecte cartas verdes e quantas são. Evite a tracejada (Armadilha)."
+          : "Toque nas palavras que combinam com a pista do Guia. Cuidado com a Armadilha."
+      ));
       if (est.pista_palavra) {
         card.appendChild(el("div", "jogos-sintonia-medidor", `Pista atual: ${est.pista_palavra}${est.pista_num ? " · " + est.pista_num : ""}`));
       }
@@ -274,16 +281,16 @@
         const form = el("form", "jogos-pista-form");
         const inpP = document.createElement("input");
         inpP.type = "text";
-        inpP.placeholder = "Palavra-chave";
+        inpP.placeholder = "1 palavra-chave";
         inpP.maxLength = 30;
         inpP.value = est.pista_palavra || "";
         const inpN = document.createElement("input");
         inpN.type = "number";
         inpN.min = "1";
         inpN.max = "7";
-        inpN.placeholder = "Nº";
+        inpN.placeholder = "Qtd.";
         inpN.value = est.pista_num || "";
-        const bEnv = el("button", "secondary", "Fixar");
+        const bEnv = el("button", "secondary jogos-pista-enviar", "Enviar pista");
         bEnv.type = "submit";
         form.append(inpP, inpN, bEnv);
         form.addEventListener("submit", ev => {
@@ -293,13 +300,13 @@
         card.appendChild(form);
         const leg = el("div", "jogos-codigo-legenda");
         const lCasal = el("span", "jogos-codigo-leg-item");
-        lCasal.append(el("i", "jogos-codigo-dot casal"), el("span", "", "Alvo do casal (7)"));
+        lCasal.append(el("i", "jogos-codigo-dot casal"), el("span", "", "Alvo verde (7)"));
+        const lNeut = el("span", "jogos-codigo-leg-item");
+        lNeut.append(el("i", "jogos-codigo-dot neutra"), el("span", "", "Neutra"));
         const lArm = el("span", "jogos-codigo-leg-item");
-        lArm.append(el("i", "jogos-codigo-dot armadilha"), el("span", "", "Armadilha (1)"));
-        leg.append(lCasal, lArm);
+        lArm.append(el("i", "jogos-codigo-dot armadilha"), el("span", "", "Armadilha tracejada (1)"));
+        leg.append(lCasal, lNeut, lArm);
         card.appendChild(leg);
-      } else {
-        card.appendChild(el("p", "jogos-sub", `Ouça a pista de ${nomes[guia]} e toque nas palavras do casal.`));
       }
     } else if (fase === "fim") {
       const msg = est.vitoria

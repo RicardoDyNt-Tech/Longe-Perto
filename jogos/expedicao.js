@@ -179,7 +179,23 @@
 
   function renderBarras(rec, diaAtual, totalDias) {
     const box = el("div", "jogos-exp-painel");
-    box.appendChild(el("p", "jogos-rodada-lbl", `Dia ${diaAtual} de ${totalDias}`));
+    const topoLinha = el("div", "jogos-exp-topo-linha");
+    topoLinha.appendChild(el("p", "jogos-rodada-lbl", `Dia ${diaAtual} de ${totalDias}`));
+    if (ctxJogo && typeof ctxJogo.abrirAjuda === "function") {
+      const bEnt = el("button", "linkbtn jogos-exp-entender");
+      bEnt.type = "button";
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("class", "icone icone-14");
+      svg.setAttribute("aria-hidden", "true");
+      const u = document.createElementNS(ns, "use");
+      u.setAttribute("href", "icones.svg#help-circle");
+      svg.appendChild(u);
+      bEnt.append(svg, el("span", "", "Entender barras"));
+      bEnt.addEventListener("click", () => ctxJogo.abrirAjuda());
+      topoLinha.appendChild(bEnt);
+    }
+    box.appendChild(topoLinha);
     const lista = el("div", "jogos-exp-barras");
     RECURSOS.forEach(r => {
       const val = clamp(rec[r.chave]);
